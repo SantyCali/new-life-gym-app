@@ -100,7 +100,7 @@ object GuardiaPasos {
         if (!arrancar(ctx, "alarma")) avisarQueSeParo(ctx)
     }
 
-    // "New Life dejó de contar tus pasos. Tocá para seguir." Solo si Android no
+    // "The House of Fitness dejó de contar tus pasos. Tocá para seguir." Solo si Android no
     // dejó revivirlo: tocar la notificación abre la app, y la app lo arranca.
     private fun avisarQueSeParo(ctx: Context) {
         val p = prefs(ctx)
@@ -121,7 +121,7 @@ object GuardiaPasos {
             )
             nm.notify(ID_AVISO, NotificationCompat.Builder(ctx, CANAL_AVISO)
                 .setSmallIcon(R.mipmap.ic_launcher_foreground)
-                .setContentTitle("New Life dejó de contar tus pasos")
+                .setContentTitle("The House of Fitness dejó de contar tus pasos")
                 .setContentText("Tocá acá para que siga contando.")
                 .setContentIntent(pi)
                 .setAutoCancel(true)

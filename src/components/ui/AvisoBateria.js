@@ -57,8 +57,8 @@ export default function AvisoBateria() {
         </Text>
         <Text style={[st.texto, { color: colors.textSecondary }]}>
           {estado.seParo
-            ? 'El celular cerró New Life y dejó de contar. Para que no pase más: tocá el botón, entrá a "Batería" y elegí "Sin restricciones".'
-            : 'Para que New Life cuente tus pasos con la app cerrada: tocá el botón, entrá a "Batería" y elegí "Sin restricciones".'}
+            ? 'El celular cerró The House of Fitness y dejó de contar. Para que no pase más: tocá el botón, entrá a "Batería" y elegí "Sin restricciones".'
+            : 'Para que The House of Fitness cuente tus pasos con la app cerrada: tocá el botón, entrá a "Batería" y elegí "Sin restricciones".'}
         </Text>
         <TouchableOpacity
           style={[st.boton, { backgroundColor: '#FF9F1A' }]}

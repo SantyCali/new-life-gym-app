@@ -92,7 +92,7 @@ function notificarIngreso(ingreso, socios, navigate) {
       onClick: () => navigate(`/socios/${ingreso.dni}`),
       // Un vencido que entra es lo que más le importa a recepción: se
       // distingue con el borde rojo y queda más tiempo en pantalla.
-      style: vencido ? { borderLeft: '3px solid #ffb4ab' } : { borderLeft: '3px solid #c3f400' },
+      style: vencido ? { borderLeft: '3px solid #ffb4ab' } : { borderLeft: '3px solid #c84dff' },
       autoClose: vencido ? 9000 : 5000,
     },
   );

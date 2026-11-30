@@ -147,7 +147,7 @@ export default function RegisterScreen({ navigation }) {
           {/* Brand */}
           <View style={styles.brand}>
             <View style={styles.brandDot} />
-            <Text style={styles.brandName}>New Life</Text>
+            <Text style={styles.brandName}>The House of Fitness</Text>
           </View>
 
           <Text style={styles.title}>Crear cuenta</Text>

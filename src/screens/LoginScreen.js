@@ -92,7 +92,7 @@ export default function LoginScreen({ navigation }) {
           {/* Brand */}
           <View style={styles.brand}>
             <View style={styles.brandDot} />
-            <Text style={styles.brandName}>New Life</Text>
+            <Text style={styles.brandName}>The House of Fitness</Text>
           </View>
 
           <Text style={styles.title}>Bienvenido de vuelta</Text>

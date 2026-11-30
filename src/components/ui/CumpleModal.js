@@ -180,7 +180,7 @@ export default function CumpleModal({ nombre, onClose }) {
           <Animated.Text style={[st.torta, { transform: [{ rotate: giro }, { translateY: salto }] }]}>🎂</Animated.Text>
           <Text style={st.titulo}>¡Feliz cumple{nombre ? `,\n${nombre}` : ''}!</Text>
           <Text style={st.texto}>
-            Todo el equipo de New Life Gym te desea un día increíble. ¡Que lo disfrutes a full! 💪🎉
+            Todo el equipo de The House of Fitness te desea un día increíble. ¡Que lo disfrutes a full! 💪🎉
           </Text>
           <TouchableOpacity style={st.boton} onPress={cerrar} activeOpacity={0.85}>
             <Text style={st.botonTexto}>¡Gracias!</Text>

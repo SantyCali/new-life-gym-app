@@ -164,7 +164,11 @@ export default function RetosScreen({ navigation }) {
       >
         {/* ── Header ── */}
         <View style={styles.header}>
-          <Text style={styles.logo}>New Life</Text>
+          {/* El nombre en dos líneas, igual que en Inicio */}
+          <View>
+            <Text style={styles.logoArriba}>THE HOUSE OF</Text>
+            <Text style={styles.logo}>FITNESS</Text>
+          </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <ComoSumarPuntos />
           <TouchableOpacity
@@ -466,6 +470,13 @@ function makeStyles(colors) { return StyleSheet.create({
     alignItems: 'center',
     paddingTop: spacing.md,
     paddingBottom: spacing.lg,
+  },
+  logoArriba: {
+    fontSize: 10,
+    fontWeight: typography.weights.black,
+    color: colors.primary,
+    letterSpacing: 1.5,
+    marginBottom: -2,
   },
   logo: {
     fontSize: typography.sizes.lg,

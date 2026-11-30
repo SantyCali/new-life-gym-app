@@ -311,7 +311,11 @@ export default function HomeScreen({ navigation }) {
               )}
             </TouchableOpacity>
             <View style={styles.logoBlock}>
-              <Text style={styles.logo}>New Life</Text>
+              {/* El nombre en dos líneas: completo no entra al lado de la foto y la racha */}
+              <View>
+                <Text style={styles.logoArriba}>THE HOUSE OF</Text>
+                <Text style={styles.logo}>FITNESS</Text>
+              </View>
               {isTrainer && (
                 <View style={styles.trainerBadge}>
                   <Text style={styles.trainerBadgeText}>✦ ENTRENADOR</Text>
@@ -535,7 +539,7 @@ export default function HomeScreen({ navigation }) {
               <Text style={{ color: colors.textSecondary, fontSize: 13, marginTop: 2 }}>
                 {acceso.estado === 'vencida'
                   ? 'Tus pasos siguen contando. La rutina y el gym vuelven cuando renueves en recepción.'
-                  : 'Tus pasos cuentan igual. La rutina y el gym son para los socios de New Life Gym.'}
+                  : 'Tus pasos cuentan igual. La rutina y el gym son para los socios de The House of Fitness.'}
               </Text>
             </View>
           </TouchableOpacity>
@@ -701,6 +705,13 @@ function makeStyles(colors) { return StyleSheet.create({
   },
   logoBlock: {
     gap: 3,
+  },
+  logoArriba: {
+    fontSize: 10,
+    fontWeight: typography.weights.black,
+    color: colors.primary,
+    letterSpacing: 1.5,
+    marginBottom: -2,
   },
   logo: {
     fontSize: typography.sizes.lg,

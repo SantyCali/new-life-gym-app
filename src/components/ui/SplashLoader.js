@@ -29,9 +29,8 @@ export default function SplashLoader() {
     ).start();
   }, [pulse]);
 
-  const icon = systemIsDark
-    ? require('../../../assets/icon-dark.png')
-    : require('../../../assets/icon-light.png');
+  // El mismo logo que el splash nativo (sirve para fondo claro y oscuro)
+  const icon = require('../../../assets/splash-icon.png');
 
   return (
     <View style={[styles.container, { backgroundColor: bgColor }]}>

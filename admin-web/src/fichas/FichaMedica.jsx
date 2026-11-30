@@ -70,8 +70,8 @@ export default function FichaMedica({ datos = {}, anio }) {
         <div>
           <div className="fm-titulo">FICHA MEDICA</div>
           <div className="fm-subtitulo">
-            <span className="fm-marca">NEW LIFE GYM</span>
-            <span className="fm-direccion">Pasaje Los Teros 1058 Villa de Merlo - San Luis</span>
+            <span className="fm-marca">THE HOUSE OF FITNESS</span>
+            <span className="fm-direccion">Av. Libertador 721 Villa de Merlo - San Luis</span>
           </div>
         </div>
         <div className="fm-socio">SOCIO N° <Linea valor={datos.numero} flex /></div>

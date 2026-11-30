@@ -31,7 +31,7 @@ export function esCumpleHoy(fechaNacimiento, hoy = new Date()) {
 function saludo(nombre) {
   return {
     title: `🎂 ¡Feliz cumpleaños${nombre ? `, ${nombre}` : ''}!`,
-    body: 'Todo el equipo de New Life Gym te desea un muy feliz cumple. ¡Que lo disfrutes a full! 💪🎉',
+    body: 'Todo el equipo de The House of Fitness te desea un muy feliz cumple. ¡Que lo disfrutes a full! 💪🎉',
     sound: 'default',
     data: { tipo: 'cumple' },
   };

@@ -52,18 +52,19 @@ export default function LoginPage() {
         <div className="w-full max-w-[440px]">
           <div className="mb-7 text-center">
             <div className="mb-4 flex justify-center">
-              <div className="group relative rounded-2xl border border-border bg-surfaceContainer/90 p-2.5 shadow-2xl backdrop-blur-xl">
-                <div className="absolute -inset-1 rounded-2xl bg-accent/20 opacity-30 blur transition duration-500 group-hover:opacity-70" />
-                <img src="/logo-nlg.png" alt="New Life Gym" className="relative h-14 w-14 rounded-xl" />
+              {/* Logo sin fondo, con un brillo violeta suave atrás */}
+              <div className="group relative">
+                <div className="absolute inset-2 rounded-3xl bg-accent/30 opacity-40 blur-xl transition duration-500 group-hover:opacity-70" />
+                <img src="/logo-thof.png" alt="The House of Fitness" className="relative h-20 w-20" />
               </div>
             </div>
 
             <h1 className="text-3xl font-extrabold uppercase tracking-tight text-text">
-              New Life Gym
+              The House of Fitness
             </h1>
             <div className="mt-1.5 flex items-center justify-center gap-2">
               <span className="h-px w-6 bg-accent/50" />
-              <p className="font-display text-[0.6875rem] font-extrabold uppercase tracking-caps text-accent drop-shadow-[0_0_12px_rgba(195,244,0,0.4)]">
+              <p className="font-display text-[0.6875rem] font-extrabold uppercase tracking-caps text-accent drop-shadow-[0_0_12px_rgba(200,77,255,0.4)]">
                 Panel de administración
               </p>
               <span className="h-px w-6 bg-accent/50" />
@@ -89,7 +90,7 @@ export default function LoginPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="input py-3 pl-11"
-                    placeholder="entrenador@newlife.com"
+                    placeholder="entrenador@houseoffitness.com"
                   />
                 </div>
               </div>
@@ -178,7 +179,7 @@ export default function LoginPage() {
                 <Icon name="verified_user" className="text-sm text-accent" />
                 Conexión cifrada
               </span>
-              <span className="num">New Life Gym · Merlo</span>
+              <span className="num">The House of Fitness · Merlo</span>
             </div>
           </section>
 
@@ -189,7 +190,7 @@ export default function LoginPage() {
       </main>
 
       <footer className="relative z-10 border-t border-border/40 px-6 py-4 text-center text-xs text-textTertiary">
-        © {new Date().getFullYear()} <span className="font-semibold text-textSecondary">New Life Gym</span> · Merlo, San Luis
+        © {new Date().getFullYear()} <span className="font-semibold text-textSecondary">The House of Fitness</span> · Merlo, San Luis
       </footer>
     </div>
   );

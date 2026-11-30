@@ -305,7 +305,7 @@ export default function SocioDetailPage() {
             <div>
               {/* El plan, bien visible: es lo primero que se mira en recepción. */}
               {planVigente && (
-                <span className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-accent/50 bg-accent/15 px-3 py-1 font-display text-sm font-extrabold uppercase tracking-wide text-accent shadow-[0_0_14px_rgba(195,244,0,0.18)]">
+                <span className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-accent/50 bg-accent/15 px-3 py-1 font-display text-sm font-extrabold uppercase tracking-wide text-accent shadow-[0_0_14px_rgba(200,77,255,0.18)]">
                   <Icon name="card_membership" className="text-base" />
                   {planVigente.nombrePlan}
                 </span>
@@ -617,7 +617,7 @@ function Tab({ activo, onClick, children }) {
       onClick={onClick}
       className={`-mb-px cursor-pointer pb-2.5 font-display text-sm font-bold transition-colors ${
         activo
-          ? 'text-accent shadow-[inset_0_-2px_0_0_#c3f400]'
+          ? 'text-accent shadow-[inset_0_-2px_0_0_#c84dff]'
           : 'text-textSecondary hover:text-text'
       }`}
     >

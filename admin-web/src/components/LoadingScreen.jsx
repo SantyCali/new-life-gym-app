@@ -22,9 +22,9 @@ export default function LoadingScreen({ etapa = 0 }) {
 
       <header className="relative z-10 flex w-full items-center justify-between border-b border-white/5 bg-surfaceLowest/40 px-8 py-5 backdrop-blur-sm">
         <div className="flex items-center gap-3">
-          <img src="/logo-nlg.png" alt="" className="h-7 w-7 rounded-lg" />
+          <img src="/logo-thof.png" alt="" className="h-7 w-7" />
           <span className="font-mono text-xs font-medium uppercase tracking-wider text-textSecondary">
-            New Life Gym
+            The House of Fitness
           </span>
         </div>
         <div className="flex items-center gap-2 font-mono text-[11px] text-textTertiary">
@@ -42,13 +42,12 @@ export default function LoadingScreen({ etapa = 0 }) {
           <div className="absolute inset-0 rounded-full border border-white/10" />
           <div className="rotate-ring absolute inset-0 rounded-full border-t border-accent" />
 
-          <div className="relative z-10 flex h-24 w-24 items-center justify-center rounded-2xl border border-white/10 bg-surfaceContainer/90 p-2 shadow-2xl backdrop-blur-md">
-            <img
-              src="/logo-nlg.png"
-              alt="New Life Gym"
-              className="h-full w-full rounded-xl drop-shadow-[0_0_12px_rgba(195,244,0,0.35)]"
-            />
-          </div>
+          {/* Logo sin fondo, directo sobre el brillo */}
+          <img
+            src="/logo-thof.png"
+            alt="The House of Fitness"
+            className="relative z-10 h-24 w-24 drop-shadow-[0_0_16px_rgba(200,77,255,0.45)]"
+          />
         </div>
 
         <div className="mb-10 w-full max-w-xs space-y-2 text-center">
@@ -67,7 +66,7 @@ export default function LoadingScreen({ etapa = 0 }) {
           </div>
           <div className="relative h-1 w-full overflow-hidden rounded-full bg-white/5">
             <div
-              className="energy-bar h-full rounded-full shadow-[0_0_10px_rgba(195,244,0,0.5)] transition-all duration-500 ease-out"
+              className="energy-bar h-full rounded-full shadow-[0_0_10px_rgba(200,77,255,0.5)] transition-all duration-500 ease-out"
               style={{ width: `${progreso}%` }}
             />
           </div>
@@ -75,7 +74,7 @@ export default function LoadingScreen({ etapa = 0 }) {
       </main>
 
       <footer className="relative z-10 flex w-full items-center justify-between border-t border-white/5 px-8 py-4 font-mono text-[11px] text-textTertiary">
-        <span>NEW LIFE GYM · MERLO</span>
+        <span>THE HOUSE OF FITNESS · MERLO</span>
         <span>v{pkg.version}</span>
       </footer>
     </div>

@@ -1,7 +1,7 @@
 ﻿// 1. Genera la interfaz web
 function doGet() {
   return HtmlService.createHtmlOutput(obtenerDisenoHtml())
-    .setTitle("Control de Acceso - NLG")
+    .setTitle("Control de Acceso - The House of Fitness")
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
@@ -284,7 +284,7 @@ function obtenerDisenoHtml() {
 
     <div class="contenedor" id="interfaz">
       <img class="logo-gym" src="${urlLogo}">
-      <h1>NEW LIFE GYM</h1>
+      <h1>THE HOUSE OF FITNESS</h1>
       <h2>Ingresa tu DNI para ingresar</h2>
       <div id="pantallaDni" class="placeholder">________</div>
       

@@ -78,7 +78,7 @@ export function GymEventsProvider({ children }) {
     Notifications.requestPermissionsAsync().catch(() => {});
     if (Platform.OS === 'android') {
       Notifications.setNotificationChannelAsync('default', {
-        name: 'New Life',
+        name: 'The House of Fitness',
         importance: Notifications.AndroidImportance.MAX,
       }).catch(() => {});
     }

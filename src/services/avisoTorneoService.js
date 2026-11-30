@@ -68,7 +68,7 @@ async function programarRecordatorios(Notifications, torneos, ahora) {
       identifier: `${PREFIJO_RECORDATORIO}${dia.getFullYear()}-${dia.getMonth() + 1}-${dia.getDate()}`,
       content: {
         title: '🏆 ¡No te quedes atrás en el torneo!',
-        body: `Entrá a New Life para sumar los pasos de hoy a ${nombre}.`,
+        body: `Entrá a The House of Fitness para sumar los pasos de hoy a ${nombre}.`,
         sound: 'default',
         data: enCurso.length === 1 ? { tipo: 'torneo', torneoId: enCurso[0].id, nombre: enCurso[0].nombre } : {},
       },

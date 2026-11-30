@@ -76,10 +76,10 @@ export default function AdminLayout() {
       >
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="flex h-16 items-center gap-2.5 bg-surfaceLowest/50 px-4">
-            <img src="/logo-nlg.png" alt="New Life Gym" className="h-8 w-8 shrink-0 rounded-lg" />
+            <img src="/logo-thof.png" alt="The House of Fitness" className="h-9 w-9 shrink-0" />
             <div className="min-w-0">
               <p className="truncate font-display text-sm font-bold leading-none tracking-tight text-text">
-                New Life
+                The House of Fitness
               </p>
               <p className="mt-1 font-display text-[0.6875rem] font-bold uppercase tracking-caps text-accent">
                 Gym · Merlo
@@ -178,7 +178,7 @@ export default function AdminLayout() {
           >
             <Icon name="menu" className="text-xl" />
           </button>
-          <span className="font-display text-sm font-bold text-text">New Life Gym</span>
+          <span className="font-display text-sm font-bold text-text">The House of Fitness</span>
         </header>
 
         {/* will-change: Chrome mueve todo el contenido de una sola pieza al

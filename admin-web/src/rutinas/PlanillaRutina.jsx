@@ -12,12 +12,12 @@ export default function PlanillaRutina({ rutina, nombreSocio }) {
     <>
       <div className="hoja hoja-1">
         <header className="cab1">
-          <img className="sello" src="/planilla/logo.png" alt="New Life Gym" />
+          <img className="sello" src="/planilla/logo.png" alt="The House of Fitness" />
           <div>
-            <div className="marca">NEW LIFE GYM</div>
-            <div className="dir">Pasaje Los Teros 1058</div>
+            <div className="marca">THE HOUSE OF FITNESS</div>
+            <div className="dir">Av. Libertador 721</div>
             <div className="dir">Villa de Merlo - San Luis</div>
-            <div className="redes"><span className="fb">f</span> newlifemerlo</div>
+            <div className="redes"><span className="fb">IG</span> thehouseoffitness.official</div>
           </div>
           <div className="socio">
             <div className="campo">
@@ -45,7 +45,7 @@ export default function PlanillaRutina({ rutina, nombreSocio }) {
       <div className="hoja hoja-2">
         <header className="cab2">
           <img className="h" src="/planilla/h-cabecera.png" alt="" />
-          <div className="marca">NEW LIFE GYM</div>
+          <div className="marca">THE HOUSE OF FITNESS</div>
           <div className="notas">
             - Mantenga el orden de los elementos utilizados en el gimnasio.<br />
             - Recuerde guardar su rutina una vez finalizada.<br />

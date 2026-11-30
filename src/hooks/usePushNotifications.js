@@ -43,7 +43,7 @@ async function register(userId, esEntrenador) {
 
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('default', {
-      name: 'New Life',
+      name: 'The House of Fitness',
       importance: Notifications.AndroidImportance.MAX,
       vibrationPattern: [0, 250, 250, 250],
     });

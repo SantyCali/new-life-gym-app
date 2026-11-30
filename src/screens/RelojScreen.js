@@ -177,7 +177,7 @@ export default function RelojScreen({ navigation }) {
     ? [
         'Abrí la app de tu reloj (Mi Fitness, Zepp, Garmin Connect…) y vinculá el reloj, si no lo hiciste.',
         'En esa app, buscá en Configuración la opción "Apple Salud" (o "Salud") y activala. Permití que escriba Pasos.',
-        'Tocá "Revisar conexión". Si New Life nunca te pidió permiso de Salud, te lo pide ahora: permití Pasos.',
+        'Tocá "Revisar conexión". Si The House of Fitness nunca te pidió permiso de Salud, te lo pide ahora: permití Pasos.',
       ]
     : [
         'Abrí la app de tu reloj (Mi Fitness, Samsung Health, Fitbit, Zepp…) y vinculá el reloj, si no lo hiciste.',

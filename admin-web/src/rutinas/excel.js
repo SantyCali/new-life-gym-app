@@ -19,7 +19,7 @@ export async function descargarExcel({ rutina, nombreSocio }) {
   const { secciones, extras, dias } = armarPlanilla(rutina);
 
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'New Life Gym';
+  wb.creator = 'The House of Fitness';
   const ws = wb.addWorksheet('Rutina', {
     pageSetup: {
       paperSize: 9, // A4
@@ -48,10 +48,10 @@ export async function descargarExcel({ rutina, nombreSocio }) {
   for (let i = 0; i < 9; i++) ws.getRow(fila + i).height = 15;
   ws.addImage(sello, { tl: { col: 0.15, row: fila - 1 + 0.1 }, ext: { width: 130, height: 130 } });
   ws.mergeCells(fila, 2, fila + 1, 5);
-  texto(`B${fila}`, 'NEW LIFE GYM', { font: { name: 'Impact', size: 24 } });
-  texto(`B${fila + 3}`, 'Pasaje Los Teros 1058', { font: { size: 11 } });
+  texto(`B${fila}`, 'THE HOUSE OF FITNESS', { font: { name: 'Impact', size: 24 } });
+  texto(`B${fila + 3}`, 'Av. Libertador 721', { font: { size: 11 } });
   texto(`B${fila + 4}`, 'Villa de Merlo - San Luis', { font: { size: 11 } });
-  texto(`B${fila + 6}`, 'newlifemerlo (Facebook)', { font: { size: 10 } });
+  texto(`B${fila + 6}`, 'thehouseoffitness.official (Instagram)', { font: { size: 10 } });
   // Recuadro del socio (columnas F-G).
   const datos = [['NOMBRE', nombreSocio], ['OBJETIVOS', rutina?.objetivos], ['OBSERVACIÓN', rutina?.observacion]];
   datos.forEach(([titulo, valor], i) => {
@@ -105,7 +105,7 @@ export async function descargarExcel({ rutina, nombreSocio }) {
   for (let i = 0; i < 3; i++) ws.getRow(fila + i).height = 16;
   ws.addImage(h, { tl: { col: 0.1, row: fila - 1 + 0.1 }, ext: { width: 95, height: 54 } });
   ws.mergeCells(fila, 2, fila + 2, 4);
-  texto(`B${fila}`, 'NEW LIFE GYM', { font: { name: 'Impact', size: 22 } });
+  texto(`B${fila}`, 'THE HOUSE OF FITNESS', { font: { name: 'Impact', size: 22 } });
   ws.mergeCells(fila, 5, fila + 2, 7);
   texto(`E${fila}`, '- Mantenga el orden de los elementos utilizados en el gimnasio.\n- Recuerde guardar su rutina una vez finalizada.\n- Su cuota al día nos permite brindarle un mejor servicio a nuestros socios.', {
     font: { size: 7 }, alignment: { wrapText: true },

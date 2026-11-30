@@ -1,11 +1,11 @@
 {
-  "name": "New Life Gym · Administración",
-  "short_name": "NLG Admin",
+  "name": "The House of Fitness · Administración",
+  "short_name": "HOF Admin",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#0c1017",
-  "theme_color": "#0c1017",
+  "background_color": "#0b0812",
+  "theme_color": "#0b0812",
   "icons": [
     {
       "src": "/logo-nlg.png",

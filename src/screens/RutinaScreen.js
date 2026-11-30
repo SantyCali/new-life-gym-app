@@ -233,7 +233,7 @@ export default function RutinaScreen({ navigation }) {
           <Text style={styles.emptySub}>
             {vencida
               ? `${fechaVence ? `Venció el ${fechaVence}. ` : ''}Mientras tanto la app funciona como podómetro.\nCuando la renueves en recepción, tu rutina vuelve sola.`
-              : `${acceso.dni ? `Tu DNI (${acceso.dni}) no figura como socio de New Life Gym.` : 'Tu DNI no figura como socio de New Life Gym.'}\nSi ya sos socio, pedí en recepción que te carguen con ese DNI y tocá "Volver a intentar".`}
+              : `${acceso.dni ? `Tu DNI (${acceso.dni}) no figura como socio de The House of Fitness.` : 'Tu DNI no figura como socio de The House of Fitness.'}\nSi ya sos socio, pedí en recepción que te carguen con ese DNI y tocá "Volver a intentar".`}
           </Text>
           <TouchableOpacity
             style={[styles.armarBtn, { backgroundColor: colors.primary }]}

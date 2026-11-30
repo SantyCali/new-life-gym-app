@@ -10,28 +10,28 @@ export default {
         mono:    ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
       },
       colors: {
-        // Paleta atlética sobre fondo azul-negro: lima como color de acción y
-        // cian como secundario. El lima es muy claro, así que todo lo que va
-        // encima suyo usa `onAccent` (casi negro) en vez de blanco.
-        bg:               '#0f131c',
-        surface:          '#0f131c',
-        surfaceLowest:    '#0a0e16',
-        surfaceLow:       '#181c24',
-        surfaceContainer: '#1c2028',
-        surfaceHigh:      '#262a33',
-        surfaceHighest:   '#31353e',
-        border:           '#2a2f3a',
-        text:             '#dfe2ee',
-        textSecondary:    '#9ba2b4',
-        textTertiary:     '#767d8d',
-        accent:           '#c3f400',
-        accentDim:        '#abd600',
-        onAccent:         '#161e00',
+        // Paleta de The House of Fitness: fondo negro violáceo, violeta neón
+        // del logo como color de acción y cian como secundario. El violeta es
+        // claro, así que todo lo que va encima suyo usa `onAccent` (casi negro).
+        bg:               '#110d1a',
+        surface:          '#110d1a',
+        surfaceLowest:    '#0b0812',
+        surfaceLow:       '#1a1525',
+        surfaceContainer: '#1f1a2b',
+        surfaceHigh:      '#2a2437',
+        surfaceHighest:   '#352e43',
+        border:           '#2e2840',
+        text:             '#e6e0f0',
+        textSecondary:    '#a79fb8',
+        textTertiary:     '#81798f',
+        accent:           '#c84dff',
+        accentDim:        '#a632e6',
+        onAccent:         '#1b0029',
         cyan:             '#00dbe9',
         cyanSoft:         '#7df4ff',
-        // Semánticos de estado de cuota: al día = lima, por vencer = cian,
+        // Semánticos de estado de cuota: al día = violeta, por vencer = cian,
         // vencido = rojo.
-        success:          '#c3f400',
+        success:          '#c84dff',
         warning:          '#00dbe9',
         danger:           '#ffb4ab',
         dangerStrong:     '#93000a',
@@ -40,8 +40,8 @@ export default {
         caps: '0.08em',
       },
       boxShadow: {
-        glow:      '0 0 12px rgba(195, 244, 0, 0.35)',
-        glowSoft:  '0 0 8px rgba(195, 244, 0, 0.25)',
+        glow:      '0 0 12px rgba(200, 77, 255, 0.4)',
+        glowSoft:  '0 0 8px rgba(200, 77, 255, 0.3)',
         glowCyan:  '0 0 8px rgba(0, 219, 233, 0.35)',
       },
     },

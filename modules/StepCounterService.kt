@@ -605,7 +605,7 @@ class StepCounterService : Service(), SensorEventListener {
         // garantizar que se vea igual en todos lados (bandeja y lock screen).
         return NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.mipmap.ic_launcher_foreground)
-            .setContentTitle("New Life")
+            .setContentTitle("The House of Fitness")
             .setContentText(formatSteps(steps))
             .setContentIntent(pendingIntent)
             .setDeleteIntent(deletePendingIntent)

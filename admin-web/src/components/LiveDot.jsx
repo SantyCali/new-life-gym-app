@@ -1,6 +1,6 @@
 // Punto con una onda que se expande y se desvanece en loop: la señal visual
 // de "esto se está actualizando en vivo".
-export default function LiveDot({ color = '#c3f400', size = 'md' }) {
+export default function LiveDot({ color = '#c84dff', size = 'md' }) {
   const dim = size === 'sm' ? 'h-1.5 w-1.5' : size === 'lg' ? 'h-3 w-3' : 'h-2 w-2';
   return (
     // transform-gpu: el punto y su onda en una capa propia que se mueve junto
