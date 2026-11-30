@@ -8,6 +8,10 @@ import Constants from 'expo-constants';
 const IS_EXPO_GO = Constants.executionEnvironment === 'storeClient' || Constants.appOwnership === 'expo';
 const ID = 'cumple';
 const CLAVE_PROGRAMADO = 'cumple_programado';
+// Subir este número cuando cambie el texto del saludo: así los celulares que ya
+// lo tenían programado lo vuelven a programar con el texto nuevo.
+// 2 = cambio de nombre a The House of Fitness (antes decía New Life Gym).
+const VERSION_SALUDO = 2;
 
 // fechaNacimiento viene como "DD/MM/AAAA" (Registro). Devuelve { dia, mes }
 // con mes 1-12, o null si no se entiende.
@@ -44,12 +48,12 @@ export async function probarSaludoDeCumple(nombre) {
   await Notifications.scheduleNotificationAsync({ content: saludo(nombre), trigger: null });
 }
 
-// Se llama cada vez que llega el perfil; solo reprograma si cambió la fecha o
-// el nombre.
+// Se llama cada vez que llega el perfil; solo reprograma si cambió la fecha,
+// el nombre o el texto del saludo (VERSION_SALUDO).
 export async function programarSaludoDeCumple(fechaNacimiento, nombre) {
   if (IS_EXPO_GO) return;
   const c = diaDelCumple(fechaNacimiento);
-  const clave = c ? `${c.dia}/${c.mes}|${nombre ?? ''}` : 'ninguno';
+  const clave = `v${VERSION_SALUDO}|` + (c ? `${c.dia}/${c.mes}|${nombre ?? ''}` : 'ninguno');
   const antes = await AsyncStorage.getItem(CLAVE_PROGRAMADO).catch(() => null);
   if (antes === clave) return;
 
