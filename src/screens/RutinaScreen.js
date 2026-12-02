@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useScrollToTop } from '@react-navigation/native';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   ActivityIndicator, Image, Modal, Pressable, Dimensions,
@@ -80,6 +81,9 @@ export default function RutinaScreen({ navigation }) {
   // Entrada al cambiar de pestaña (arranca visible: ver useEntradaPantalla).
   const headerFadeStyle = null;
   const screenStyle = useEntradaPantalla();
+  // Tocar la pestaña estando ya en ella sube arriba de todo.
+  const scrollArribaRef = useRef(null);
+  useScrollToTop(scrollArribaRef);
 
   useEffect(() => {
     if (!user?.uid) return;
@@ -367,6 +371,7 @@ export default function RutinaScreen({ navigation }) {
       </Animated.View>
 
       <ScrollView
+        ref={scrollArribaRef}
         style={styles.scroll}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: espacioBarra }]}
         showsVerticalScrollIndicator={false}

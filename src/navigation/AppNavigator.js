@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { Platform } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Platform, View } from 'react-native';
 import * as SystemUI from 'expo-system-ui';
 import { NavigationContainer, DarkTheme, DefaultTheme, createNavigationContainerRef } from '@react-navigation/native';
 import Constants from 'expo-constants';
@@ -53,6 +53,7 @@ function abrirDesdeNotificacion(data) {
 export default function AppNavigator() {
   const { isAuthenticated, initializing, user, isTrainer } = useAuth();
   const { theme: { colors, isDark } }           = useTheme();
+  const [cargaTerminada, setCargaTerminada]     = useState(false);
   usePushNotifications(user?.uid, isTrainer);
 
   // Fondo de la ventana del sistema = fondo del tema. Si no, Android lo deja
@@ -96,9 +97,7 @@ export default function AppNavigator() {
     },
   };
 
-  if (initializing) return <SplashLoader />;
-
-  return (
+  const contenido = initializing ? null : (
     <NavigationContainer
       ref={navigationRef}
       theme={navTheme}
@@ -185,5 +184,17 @@ export default function AppNavigator() {
     </GymEventsProvider>
     </AccesoGymProvider>
     </NavigationContainer>
+  );
+
+  // La pantalla de carga queda encima de la app hasta terminar su animación
+  // (mínimo ~2 s, ver SplashLoader) y se desvanece. Va siempre en el mismo
+  // lugar del árbol para no reiniciarse cuando termina el inicio de sesión.
+  return (
+    <View style={{ flex: 1 }}>
+      {contenido}
+      {!cargaTerminada && (
+        <SplashLoader listo={!initializing} onTerminado={() => setCargaTerminada(true)} />
+      )}
+    </View>
   );
 }

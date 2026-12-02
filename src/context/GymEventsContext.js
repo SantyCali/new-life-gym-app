@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useRef } from 'react';
+import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { Platform, AppState } from 'react-native';
 import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -19,6 +19,10 @@ import GymCelebrationModal from '../components/ui/GymCelebrationModal';
 import LevelUpModal from '../components/ui/LevelUpModal';
 import LogroCompletadoModal from '../components/ui/LogroCompletadoModal';
 import CumpleModal from '../components/ui/CumpleModal';
+import { useStepContext } from './StepContext';
+import { metaYaFestejada, marcarMetaFestejada } from '../services/metaFestejoService';
+import { todayDateString } from '../services/stepService';
+import { usePantallaCargaVisible } from '../utils/pantallaCarga';
 import { programarSaludoDeCumple, tocaFestejo, marcarFestejoVisto } from '../services/cumpleService';
 import { LOGROS_DEF } from '../constants/logros';
 import { migrarYRepararLogros, revisarLogros } from '../services/logrosService';
@@ -42,9 +46,27 @@ if (Notifications) {
   });
 }
 
+// ── Fila de festejos ──────────────────────────────────────────────────────────
+// "Estás en el gym", subir de nivel, logros y cumple salen de a uno. Antes cada
+// uno era un Modal suelto y podían abrirse dos o tres juntos (al entrar al gym
+// se suman XP, nivel y logros casi al mismo tiempo): uno quedaba invisible
+// arriba y la app no respondía a los toques hasta cerrarla.
+// Orden: primero el del gym, después nivel, después logros y al final el cumple.
+// (El festejo de la meta de pasos no es un Modal: es el anillo de fuego en
+// Inicio, y espera a que no haya ningún aviso a la vista.)
+const PRIORIDAD_AVISO = { gym: 0, nivel: 1, logro: 2, cumple: 3 };
+// Espera antes de mostrar el próximo: deja terminar la animación del anterior
+// y junta los avisos que llegan casi juntos para ordenarlos.
+const ESPERA_ENTRE_AVISOS = 600;
+
 const GymEventsCtx = createContext({
   isAtGym: false,
   gymDayIndex: 0,
+  metaPorFestejar: false,
+  festejoMetaHecho: () => {},
+  metaYaFestejada: false,
+  pruebaMetaActiva: false,
+  probarMeta: () => {},
   showGymCelebration: () => {},
   showLogroModal: () => {},
   showCumple: () => {},
@@ -53,14 +75,48 @@ const GymEventsCtx = createContext({
 export function GymEventsProvider({ children }) {
   const { user } = useAuth();
   const { profile } = useUserProfile();
+  const { steps, stepsDate, goal, available: hayPasos, loading: cargandoPasos } = useStepContext();
 
   const [isAtGym, setIsAtGym]           = useState(false);
-  const [gymCelebration, setGymCeleb]   = useState(false);
-  const [levelUpData, setLevelUpData]   = useState(null);
-  const [logroData, setLogroData]       = useState(null);
-  const [cumple, setCumple]             = useState(false);
   const [gymDayIndex, setGymDayIndex]   = useState(0);
-  const [routine, setRoutine]           = useState(null);
+  // Fila de festejos (ver arriba): `aviso` es el que se ve, `cola` los que esperan.
+  const [aviso, setAviso]               = useState(null);
+  const [cola, setCola]                 = useState([]);
+  const avisoRef                        = useRef(null);
+  avisoRef.current = aviso;
+
+  // Suma un festejo a la fila. `clave` evita repetidos (el mismo logro dos
+  // veces, o el cumple que se revisa cada vez que se vuelve a la app).
+  const encolarAviso = useCallback((nuevo) => {
+    setCola((c) => {
+      if (nuevo.clave && (avisoRef.current?.clave === nuevo.clave || c.some((a) => a.clave === nuevo.clave))) return c;
+      // Dos subidas de nivel seguidas se muestran como una sola (de 3 a 5).
+      if (nuevo.tipo === 'nivel') {
+        const i = c.findIndex((a) => a.tipo === 'nivel');
+        if (i >= 0) {
+          const unida = { ...c[i], from: Math.min(c[i].from, nuevo.from), to: Math.max(c[i].to, nuevo.to), clave: nuevo.clave };
+          return c.map((a, j) => (j === i ? unida : a));
+        }
+      }
+      return [...c, nuevo].sort((a, b) => PRIORIDAD_AVISO[a.tipo] - PRIORIDAD_AVISO[b.tipo]);
+    });
+  }, []);
+
+  // Si no hay ninguno a la vista y hay en espera, muestra el primero. Mientras
+  // está la pantalla de carga, esperan.
+  const cargaVisible = usePantallaCargaVisible();
+  useEffect(() => {
+    if (aviso || cola.length === 0 || cargaVisible) return;
+    const t = setTimeout(() => {
+      setAviso(cola[0]);
+      setCola(cola.slice(1));
+    }, ESPERA_ENTRE_AVISOS);
+    return () => clearTimeout(t);
+  }, [aviso, cola, cargaVisible]);
+
+  // Cierra solo ese aviso: si un modal avisa dos veces que se cerró (por
+  // ejemplo, dos toques seguidos), el segundo no se lleva puesto al siguiente.
+  const cerrarAviso = useCallback((clave) => setAviso((a) => (a?.clave === clave ? null : a)), []);  const [routine, setRoutine]           = useState(null);
 
   const prevIsAtGymRef       = useRef(false);
   const prevLevelRef         = useRef(null);
@@ -218,7 +274,7 @@ export function GymEventsProvider({ children }) {
           .then(() => clearGymRewardPending(user.uid))
           .catch(() => markGymRewardPending(user.uid));
       }
-      setTimeout(() => setGymCeleb(true), 700);
+      encolarAviso({ tipo: 'gym', clave: `gym-${Date.now()}` });
 
       const count = routine?.dias?.length ?? 0;
       if (user?.uid && count > 0) {
@@ -283,7 +339,7 @@ export function GymEventsProvider({ children }) {
     const level = profile?.nivelJuego;
     if (level == null) return;
     if (prevLevelRef.current !== null && level > prevLevelRef.current) {
-      setLevelUpData({ from: prevLevelRef.current, to: level });
+      encolarAviso({ tipo: 'nivel', from: prevLevelRef.current, to: level, clave: `nivel-${level}` });
     }
     prevLevelRef.current = level;
   }, [profile?.nivelJuego]);
@@ -323,13 +379,56 @@ export function GymEventsProvider({ children }) {
     if (!user?.uid || !hayPerfil) return;
     programarSaludoDeCumple(profile?.fechaNacimiento, profile?.nombre).catch(() => {});
     const revisar = () => {
-      tocaFestejo(user.uid, profile?.fechaNacimiento).then((toca) => toca && setCumple(true)).catch(() => {});
+      tocaFestejo(user.uid, profile?.fechaNacimiento)
+        .then((toca) => toca && encolarAviso({ tipo: 'cumple', clave: 'cumple' }))
+        .catch(() => {});
     };
     // Un ratito después de abrir, para no taparse con la pantalla de carga.
     const t = setTimeout(revisar, 1500);
     const sub = AppState.addEventListener('change', (s) => { if (s === 'active') revisar(); });
     return () => { clearTimeout(t); sub.remove(); };
   }, [user?.uid, hayPerfil, profile?.fechaNacimiento, profile?.nombre]);
+
+  // Meta diaria de pasos: el anillo de fuego de Inicio (ver HomeScreen) sale
+  // una vez por día, apenas los pasos de hoy llegan a la meta. Con la app
+  // abierta, al llegar; si llegó con la app cerrada, al abrirla, cuando
+  // terminan de cargar los pasos. Espera a que no haya avisos a la vista.
+  const hoyPasos = stepsDate === todayDateString() ? stepsDate : null;
+  const metaHoyCumplida = !!user?.uid && hayPasos && !cargandoPasos && !!hoyPasos && steps >= goal;
+  const [metaFestejadaHoy, setMetaFestejadaHoy] = useState(null); // null = todavía no se sabe
+  useEffect(() => {
+    if (!user?.uid || !hoyPasos) return;
+    let vigente = true;
+    setMetaFestejadaHoy(null);
+    metaYaFestejada(user.uid, hoyPasos).then((ya) => { if (vigente) setMetaFestejadaHoy(ya); });
+    return () => { vigente = false; };
+  }, [user?.uid, hoyPasos]);
+  // Botón de tester (Perfil): el festejo de la meta sin tener que cumplirla.
+  // El anillo se muestra lleno, festeja, queda dorado 30 s y vuelve a la
+  // normalidad. No marca nada: el festejo real del día sigue igual.
+  // null | 'pendiente' (espera a que no haya avisos) | 'hecha' (dorado 30 s)
+  const [pruebaMeta, setPruebaMeta] = useState(null);
+  const pruebaMetaRef = useRef(null);
+  pruebaMetaRef.current = pruebaMeta;
+  const tPruebaMetaRef = useRef(null);
+  useEffect(() => () => clearTimeout(tPruebaMetaRef.current), []);
+  const probarMeta = useCallback(() => {
+    clearTimeout(tPruebaMetaRef.current);
+    setPruebaMeta('pendiente');
+  }, []);
+
+  const metaPorFestejar = ((metaHoyCumplida && metaFestejadaHoy === false) || pruebaMeta === 'pendiente')
+    && !aviso && cola.length === 0 && !cargaVisible;
+  const festejoMetaHecho = useCallback(() => {
+    if (pruebaMetaRef.current === 'pendiente') {
+      setPruebaMeta('hecha');
+      clearTimeout(tPruebaMetaRef.current);
+      tPruebaMetaRef.current = setTimeout(() => setPruebaMeta(null), 32000); // ~2 s de festejo + 30 s dorado
+      return;
+    }
+    setMetaFestejadaHoy(true);
+    if (user?.uid && hoyPasos) marcarMetaFestejada(user.uid, hoyPasos);
+  }, [user?.uid, hoyPasos]);
 
   // Actividad en la app (pantalla Actividad de los testers): en vivo y aperturas.
   useActividad(user?.uid, profile?.nombre, profile?.apellido);
@@ -372,7 +471,11 @@ export function GymEventsProvider({ children }) {
     LOGROS_DEF.forEach((def) => {
       const t = actuales[def.id];
       if (t && t !== prev[def.id]) {
-        setLogroData({ title: def.title, description: def.description, icon: def.icon, xp: def.xp });
+        encolarAviso({
+          tipo: 'logro',
+          clave: `logro-${def.id}-${t?.toMillis?.() ?? t}`,
+          logro: { title: def.title, description: def.description, icon: def.icon, xp: def.xp },
+        });
       }
     });
   }, [profile]);
@@ -381,35 +484,36 @@ export function GymEventsProvider({ children }) {
     <GymEventsCtx.Provider value={{
       isAtGym,
       gymDayIndex,
-      showGymCelebration: () => setGymCeleb(true),
-      showLogroModal: (logro) => setLogroData(logro),
+      // Anillo de fuego de Inicio: si toca festejar la meta ahora, y cómo avisar
+      // que ya se festejó (una vez por día).
+      metaPorFestejar,
+      festejoMetaHecho,
+      // Durante la prueba manda la prueba (aunque la meta real ya se haya festejado hoy).
+      metaYaFestejada: pruebaMeta != null ? pruebaMeta === 'hecha' : metaFestejadaHoy === true,
+      pruebaMetaActiva: pruebaMeta != null,
+      probarMeta,
+      showGymCelebration: () => encolarAviso({ tipo: 'gym', clave: `gym-${Date.now()}` }),
+      showLogroModal: (logro) => encolarAviso({ tipo: 'logro', clave: `logro-prueba-${Date.now()}`, logro }),
       // Botón de tester del Perfil: el festejo de cumpleaños sin esperar al día.
-      showCumple: () => setCumple(true),
+      showCumple: () => encolarAviso({ tipo: 'cumple', clave: 'cumple' }),
     }}>
       {children}
-      {gymCelebration && (
-        <GymCelebrationModal
-          xp={XP_GYM_VISIT}
-          onClose={() => setGymCeleb(false)}
-        />
+      {/* De a uno por vez (ver "Fila de festejos"). La key hace que cada aviso
+          arranque de cero aunque sean dos del mismo tipo seguidos. */}
+      {aviso?.tipo === 'gym' && (
+        <GymCelebrationModal key={aviso.clave} xp={XP_GYM_VISIT} onClose={() => cerrarAviso(aviso.clave)} />
       )}
-      {levelUpData && (
-        <LevelUpModal
-          fromLevel={levelUpData.from}
-          toLevel={levelUpData.to}
-          onClose={() => setLevelUpData(null)}
-        />
+      {aviso?.tipo === 'nivel' && (
+        <LevelUpModal key={aviso.clave} fromLevel={aviso.from} toLevel={aviso.to} onClose={() => cerrarAviso(aviso.clave)} />
       )}
-      {logroData && (
-        <LogroCompletadoModal
-          logro={logroData}
-          onClose={() => setLogroData(null)}
-        />
+      {aviso?.tipo === 'logro' && (
+        <LogroCompletadoModal key={aviso.clave} logro={aviso.logro} onClose={() => cerrarAviso(aviso.clave)} />
       )}
-      {cumple && !gymCelebration && !levelUpData && !logroData && (
+      {aviso?.tipo === 'cumple' && (
         <CumpleModal
+          key={aviso.clave}
           nombre={profile?.nombre}
-          onClose={() => { setCumple(false); marcarFestejoVisto(user?.uid); }}
+          onClose={() => { cerrarAviso(aviso.clave); marcarFestejoVisto(user?.uid); }}
         />
       )}
     </GymEventsCtx.Provider>

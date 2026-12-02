@@ -186,6 +186,7 @@ export function StepProvider({ children }) {
 
   const value = {
     steps,
+    stepsDate,
     calories,
     totalCalories,
     distanceKm,

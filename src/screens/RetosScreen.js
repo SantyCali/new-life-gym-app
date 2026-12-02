@@ -1,5 +1,5 @@
 import { useMemo, useEffect, useState, useCallback, useRef } from 'react';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useScrollToTop } from '@react-navigation/native';
 import { fetchWeeklyStepHistory } from '../services/userService';
 import { localDateString } from '../services/stepService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -140,6 +140,9 @@ export default function RetosScreen({ navigation }) {
 
   // Entrada al cambiar de pestaña (arranca visible: ver useEntradaPantalla).
   const screenStyle = useEntradaPantalla();
+  // Tocar la pestaña estando ya en ella sube arriba de todo.
+  const scrollArribaRef = useRef(null);
+  useScrollToTop(scrollArribaRef);
 
   const trophyY = useSharedValue(0);
   const trophyStyle = useAnimatedStyle(() => ({
@@ -159,6 +162,7 @@ export default function RetosScreen({ navigation }) {
     <Animated.View style={screenStyle}>
     <PantallaSegura style={styles.container}>
       <ScrollView
+        ref={scrollArribaRef}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.scroll, { paddingBottom: espacioBarra }]}
       >

@@ -10,15 +10,19 @@ import {
 } from 'react-native';
 import { useEspacioBarra } from '../navigation/PremiumTabBar';
 import Animated, {
-  useSharedValue, useAnimatedStyle, withTiming, withSpring,
+  useSharedValue, useAnimatedStyle, withTiming, withSpring, withSequence, withDelay, Easing,
   interpolate, runOnJS, Extrapolation,
 } from 'react-native-reanimated';
 import useEntradaPantalla from '../hooks/useEntradaPantalla';
 import { GestureDetector, Gesture } from 'react-native-gesture-handler';
 import PantallaSegura from '../components/ui/PantallaSegura';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused, useScrollToTop } from '@react-navigation/native';
+import * as Haptics from 'expo-haptics';
+import BrilloMeta, { OroVivo, ORO, DEGRADE_ORO, VUELTA } from '../components/ui/BrilloMeta';
+import { playMetaSound } from '../utils/playSound';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import Svg, { Defs, RadialGradient, Stop, Ellipse, Path, Circle } from 'react-native-svg';
 import { typography, spacing, radius } from '../theme';
 import { useTheme } from '../context/ThemeContext';
 import ProgressRing from '../components/ui/ProgressRing';
@@ -38,6 +42,7 @@ import useGymCheckins from '../hooks/useGymCheckins';
 import useAccesoGym, { esSoloPodometro } from '../hooks/useAccesoGym';
 import { XP_GYM_VISIT } from '../services/gamificationService';
 import EnSalaCard from '../components/ui/EnSalaCard';
+import Zapatilla from '../components/ui/Zapatilla';
 import AvisoPermisoPasos from '../components/ui/AvisoPermisoPasos';
 import AvisoBateria from '../components/ui/AvisoBateria';
 import PuntoReloj from '../components/ui/PuntoReloj';
@@ -49,12 +54,13 @@ const DAY_ABBR = ['DOM', 'LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB'];
 
 const RING_RADIUS = 108;
 const RING_STROKE = 16;
+const LLENADO_ANILLO = 1500; // lo que tarda ProgressRing en llenarse
 
 export default function HomeScreen({ navigation }) {
   // Espacio al final para que la barra flotante no tape lo último.
   const espacioBarra = useEspacioBarra();
   const { theme: { colors, isDark } } = useTheme();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const styles = useMemo(() => makeStyles(colors, isDark), [colors, isDark]);
   const { user, isTrainer } = useAuth();
   // Entrenadores: "Mis clientes" se precarga de fondo para que abra al toque.
   useEffect(() => {
@@ -187,7 +193,9 @@ export default function HomeScreen({ navigation }) {
     ? calcCalories(safeSteps, weightKgHome, heightCmHome, ageYearsHome, profile?.sexo).total
     : (Number.isFinite(realCalories) ? realCalories : 0);
 
-  const stepPercent = displayPercent;
+  // Botón de tester "Meta" (Perfil): el anillo se muestra lleno durante la prueba.
+  const { pruebaMetaActiva } = useGymEvents();
+  const stepPercent = pruebaMetaActiva && dayOffset === 0 ? 100 : displayPercent;
   const [replayKey, setReplayKey] = useState(0);
 
   // ── Swipe animation (RNGH — runs on UI thread, no ScrollView conflict) ──
@@ -238,8 +246,72 @@ export default function HomeScreen({ navigation }) {
 
   const navigateDay = doNavigate;
 
-  const { isAtGym, showGymCelebration } = useGymEvents();
+  const { isAtGym, showGymCelebration, metaPorFestejar, festejoMetaHecho, metaYaFestejada } = useGymEvents();
   const reloj = useRelojConectado();
+
+  // ── Meta diaria cumplida: anillo dorado ──────────────────────────────────────
+  // El festejo sale una vez por día, cuando Inicio está a la vista y ya pasaron
+  // todos los avisos ("estás en el gym", nivel, logros; ver GymEventsContext).
+  // Hasta entonces el anillo queda violeta y lleno. Cuando toca, no se recarga
+  // ni vuelve a contar: la luz da UNA vuelta (BrilloMeta) y a su paso el anillo
+  // se va pintando de dorado encima del violeta (barrido). Al cerrar la vuelta
+  // queda todo dorado y salen los destellos. Después queda dorado y vivo
+  // (OroVivo). Si Inicio se acaba de abrir y el anillo se está llenando, espera
+  // a que termine de llenarse.
+  const enfocada = useIsFocused();
+  const metaCumplidaHoy = dayOffset === 0 && ((!stepsLoading && realSteps >= goal) || pruebaMetaActiva);
+  const [disparoMeta, setDisparoMeta] = useState(0);
+  // Mientras la luz da la vuelta: el anillo de abajo sigue violeta y encima va
+  // el barrido dorado.
+  const [barriendoOro, setBarriendoOro] = useState(false);
+  const [barrido, setBarrido] = useState(0); // >0 mientras el dorado sigue a la luz
+  // Mientras la luz del festejo da la vuelta, el oro vivo espera: arranca al cerrarla.
+  const [oroEnEspera, setOroEnEspera] = useState(false);
+  const oroVisible = metaCumplidaHoy && metaYaFestejada && !barriendoOro;
+  const saltoNumero = useSharedValue(1);
+
+  const ultimoLlenadoRef = useRef(0);
+  // ProgressRing se vuelve a llenar al entrar a Inicio y cada vez que cambia el
+  // porcentaje (por ejemplo, al llegar a la meta caminando): el barrido espera.
+  useEffect(() => { ultimoLlenadoRef.current = Date.now(); }, [replayKey, stepPercent]);
+
+  // Los pasos del festejo van en una lista aparte: festejoMetaHecho() apaga
+  // metaPorFestejar y eso reinicia el efecto de abajo; si estos temporizadores
+  // estuvieran ahí adentro, se cancelaban a mitad del festejo.
+  const timersMetaRef = useRef([]);
+  useEffect(() => () => timersMetaRef.current.forEach(clearTimeout), []);
+  useEffect(() => {
+    if (!metaPorFestejar || !enfocada || dayOffset !== 0) return;
+    const despues = (ms, fn) => timersMetaRef.current.push(setTimeout(fn, ms));
+    // Un respiro después del último aviso (o de abrir Inicio).
+    const t = setTimeout(() => {
+      timersMetaRef.current.forEach(clearTimeout);
+      timersMetaRef.current = [];
+      festejoMetaHecho();
+      setBarriendoOro(true); // sigue violeta hasta que pase la luz
+      // Si el anillo todavía se está llenando (recién abierto), espera a que termine.
+      const falta = Math.max(0, LLENADO_ANILLO - (Date.now() - ultimoLlenadoRef.current));
+      despues(falta, () => {
+        setOroEnEspera(true);
+        setDisparoMeta((d) => d + 1);   // la luz da la vuelta...
+        setBarrido((b) => b + 1);       // ...y el dorado la sigue
+        // Cuando la luz cierra la vuelta: pop del número, vibración y sonido.
+        saltoNumero.value = withDelay(VUELTA - 60, withSequence(
+          withTiming(1.1, { duration: 160, easing: Easing.out(Easing.quad) }),
+          withSpring(1, { damping: 12, stiffness: 200 }),
+        ));
+        despues(VUELTA - 60, () => {
+          setBarriendoOro(false);       // ya todo dorado
+          setBarrido(0);
+          setOroEnEspera(false);
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+          playMetaSound();
+        });
+      });
+    }, 450);
+    return () => clearTimeout(t);
+  }, [metaPorFestejar, enfocada, dayOffset, festejoMetaHecho, saltoNumero]);
+  const estiloSalto = useAnimatedStyle(() => ({ transform: [{ scale: saltoNumero.value }] }));
 
   // Calorías totales: caminata + gym (solo si ya salió del gym hoy)
   const gymMinHoy = useMemo(() => {
@@ -285,20 +357,28 @@ export default function HomeScreen({ navigation }) {
   // Entrada al cambiar de pestaña (arranca visible: ver useEntradaPantalla).
   // Los 120 Hz ya los da CADisableMinimumFrameDurationOnPhone (app.json).
   const screenStyle = useEntradaPantalla();
+  // Tocar la pestaña estando ya en ella sube arriba de todo.
+  const scrollArribaRef = useRef(null);
+  useScrollToTop(scrollArribaRef);
 
   return (
     <Animated.View style={screenStyle}>
     <PantallaSegura style={styles.container}>
       <ScrollView
+        ref={scrollArribaRef}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.scroll, { paddingBottom: espacioBarra }]}
       >
+        {/* Fondo: ondas rosadas suaves arriba a la derecha (se van con el scroll) */}
+        <FondoOndas color={colors.primary} isDark={isDark} />
+
         {/* ── Header ── */}
         <View style={styles.header}>
           <View style={styles.headerLeft}>
             <TouchableOpacity
               onPress={() => navigation.navigate('Perfil')}
               activeOpacity={0.8}
+              style={styles.avatarAro}
             >
               {photoUrl ? (
                 <Image source={{ uri: photoUrl }} style={styles.avatar} />
@@ -329,7 +409,9 @@ export default function HomeScreen({ navigation }) {
             activeOpacity={0.75}
           >
             <Text style={styles.streakFire}>🔥</Text>
-            <Text style={styles.streakPillText}>{streakDays} Day Streak</Text>
+            <Text style={styles.streakPillText}>
+              {streakDays} {streakDays === 1 ? 'Día' : 'Días'} en racha
+            </Text>
           </TouchableOpacity>
         </View>
 
@@ -372,14 +454,14 @@ export default function HomeScreen({ navigation }) {
           >
             <View style={styles.trainerCardLeft}>
               <View style={styles.trainerCardIcon}>
-                <Ionicons name="people" size={22} color="#FF3891" />
+                <Ionicons name="people" size={26} color={colors.primary} />
               </View>
               <View>
                 <Text style={styles.trainerCardTitle}>Mis Clientes</Text>
                 <Text style={styles.trainerCardSub}>Buscá, editá y asigná rutinas</Text>
               </View>
             </View>
-            <Ionicons name="chevron-forward" size={20} color="#FF3891" />
+            <Ionicons name="chevron-forward" size={22} color={colors.primary} />
           </TouchableOpacity>
         )}
 
@@ -391,36 +473,45 @@ export default function HomeScreen({ navigation }) {
         {/* ── Anillo de pasos ── */}
         <View style={styles.ringSection}>
           <View style={styles.ringRow}>
-            {/* Flecha atrás — gris, sutil */}
+            {/* Flecha atrás: botón cuadrado redondeado */}
             <TouchableOpacity
-              hitSlop={12}
+              hitSlop={8}
               disabled={dayOffset <= -6}
               onPress={() => navigateDay(-1)}
-              style={styles.navArrow}
+              style={[styles.navArrow, dayOffset <= -6 && styles.navArrowApagada]}
+              activeOpacity={0.7}
             >
-              <Ionicons
-                name="chevron-back"
-                size={22}
-                color={colors.textTertiary}
-                style={{ opacity: dayOffset > -6 ? 0.5 : 0.15 }}
-              />
+              <Ionicons name="chevron-back" size={20} color={colors.textSecondary} />
             </TouchableOpacity>
 
             <GestureDetector gesture={panGesture}>
-              <Animated.View style={ringContentStyle}>
+              <Animated.View style={[styles.ringCaja, ringContentStyle]}>
                 <ProgressRing
                   progress={stepPercent}
                   replayKey={replayKey}
                   radius={RING_RADIUS}
                   strokeWidth={RING_STROKE}
-                  color={isHistoryMode ? colors.primary + 'AA' : colors.primary}
-                  trackColor={colors.surfaceContainerLow}
+                  color={isHistoryMode ? colors.primary + 'AA' : oroVisible ? ORO.medio : colors.primary}
+                  gradiente={oroVisible ? DEGRADE_ORO : undefined}
+                  trackColor={isDark ? colors.surfaceContainerLow : colors.primary + '1F'}
                 >
-                  <View style={styles.ringInner}>
+                  {/* Disco del medio, claro y con sombra suave (tapa el halo rosado de
+                      adentro). El contenido va ADENTRO del disco: en Android la sombra
+                      (elevation) lo pondría encima del número si fuera un hermano. */}
+                  <View style={styles.ringDisco}>
+                  <Animated.View style={[styles.ringInner, estiloSalto]}>
+                    {/* Zapatilla arriba del número (hoy y en los días anteriores) */}
+                    <Zapatilla size={oroVisible ? 34 : 40} color={colors.primary} style={styles.ringZapatilla} />
                     <Text style={styles.stepCount}>
                       {displaySteps.toLocaleString('es-AR')}
                     </Text>
                     <Text style={styles.stepLabel}>{dayLabel}</Text>
+                    {oroVisible && (
+                      <View style={styles.metaCumplida}>
+                        <Ionicons name="checkmark-circle" size={13} color={isDark ? ORO.medio : ORO.fuerte} />
+                        <Text style={styles.metaCumplidaTexto}>META CUMPLIDA</Text>
+                      </View>
+                    )}
                     {/* Reloj o pulsera pasando pasos: puntito naranja en vivo. */}
                     {dayOffset === 0 && reloj && (
                       <View style={styles.relojPunto}>
@@ -432,34 +523,76 @@ export default function HomeScreen({ navigation }) {
                         {dateLabel}
                       </Text>
                     )}
+                  </Animated.View>
                   </View>
                 </ProgressRing>
+                {/* Barrido dorado: una vuelta encima del anillo violeta, pegado a la luz. */}
+                {barrido > 0 && (
+                  <View pointerEvents="none" style={styles.barridoOro}>
+                    <ProgressRing
+                      key={barrido}
+                      progress={100}
+                      radius={RING_RADIUS}
+                      strokeWidth={RING_STROKE}
+                      color={ORO.medio}
+                      gradiente={DEGRADE_ORO}
+                      trackColor="transparent"
+                      duration={VUELTA}
+                      curva="inOut"
+                    />
+                  </View>
+                )}
+                {/* Meta cumplida: el dorado queda vivo (reflejo que recorre el anillo y
+                    resplandor que respira). Adelante del anillo: en Android lo de atrás queda tapado. */}
+                <OroVivo
+                  activa={oroVisible && enfocada && !oroEnEspera}
+                  tam={(RING_RADIUS + RING_STROKE + 28) * 2}
+                  radio={RING_RADIUS}
+                  grosor={RING_STROKE}
+                />
+                <BrilloMeta
+                  disparo={disparoMeta}
+                  tam={(RING_RADIUS + RING_STROKE + 28) * 2}
+                  radio={RING_RADIUS}
+                />
               </Animated.View>
             </GestureDetector>
 
-            {/* Flecha adelante — gris, sutil */}
-            <View style={styles.navArrow}>
-              {isHistoryMode && (
-                <TouchableOpacity hitSlop={12} onPress={() => navigateDay(1)}>
-                  <Ionicons name="chevron-forward" size={22} color={colors.textTertiary} style={{ opacity: 0.5 }} />
-                </TouchableOpacity>
-              )}
-            </View>
+            {/* Flecha adelante: en hoy queda apagada (no hay días por delante) */}
+            <TouchableOpacity
+              hitSlop={8}
+              disabled={!isHistoryMode}
+              onPress={() => navigateDay(1)}
+              style={[styles.navArrow, !isHistoryMode && styles.navArrowApagada]}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
+            </TouchableOpacity>
           </View>
 
+          {/* Meta diaria (se toca para cambiarla) y progreso */}
           <View style={styles.stepMeta}>
             <TouchableOpacity
-              style={[styles.goalChip, { backgroundColor: colors.primaryDim12, borderColor: colors.primary + '55' }]}
+              style={[styles.metaCard, styles.metaCardMeta]}
               onPress={() => { setGoalInput(String(goal)); setGoalModal(true); }}
               activeOpacity={0.72}
             >
-              <Ionicons name="flag-outline" size={13} color={colors.primary} />
-              <Text style={[styles.goalChipText, { color: colors.primary }]}>
-                {goal.toLocaleString('es-AR')} pasos
-              </Text>
-              <Ionicons name="create-outline" size={12} color={colors.primary + 'AA'} />
+              <Ionicons name="flag-outline" size={26} color={colors.primary} />
+              <View style={styles.metaCardTextos}>
+                <Text style={styles.metaCardLabel}>Meta diaria</Text>
+                <Text style={styles.metaCardValor} numberOfLines={1} adjustsFontSizeToFit>
+                  {goal.toLocaleString('es-AR')} pasos
+                </Text>
+              </View>
+              <Ionicons name="pencil-outline" size={18} color={colors.primary} />
             </TouchableOpacity>
-            <Text style={styles.stepMetaProgress}>Progreso: {displayPercent}%</Text>
+            <View style={[styles.metaCard, styles.metaCardProgreso]}>
+              <Ionicons name="stats-chart" size={24} color={colors.primary} />
+              <View style={styles.metaCardTextos}>
+                <Text style={styles.metaCardLabel}>Progreso</Text>
+                <Text style={styles.metaCardValor}>{displayPercent}%</Text>
+              </View>
+            </View>
           </View>
         </View>
 
@@ -470,30 +603,27 @@ export default function HomeScreen({ navigation }) {
           onPress={() => navigation.navigate('Racha')}
           activeOpacity={0.82}
         >
-          <View style={styles.rachaHeader}>
-            <View>
-              <Text style={styles.rachaTitle}>Racha de {streakDays} días 🔥</Text>
-              <Text style={styles.rachaSubtitle}>
-                {mejorRacha > 0
-                  ? `Mejor Racha: ${mejorRacha}${streakBadge ? ` · ${streakBadge}` : ''}`
-                  : 'Empezá tu primera racha'}
-              </Text>
-            </View>
-            <View style={styles.rachaBadge}>
-              <Text style={styles.rachaBadgeText}>{streakDays}</Text>
-            </View>
-          </View>
-          <View style={styles.rachaBarTrack}>
-            <View
-              style={[
-                styles.rachaBarFill,
-                { width: `${Math.min((streakDays / nextMilestone) * 100, 100)}%` },
-              ]}
+          <View style={styles.rachaIzquierda}>
+            <Text style={styles.rachaTitle}>
+              Racha de {streakDays} {streakDays === 1 ? 'día' : 'días'} 🔥
+            </Text>
+            <Text style={styles.rachaSubtitle}>
+              {mejorRacha > 0
+                ? `Mejor racha: ${mejorRacha} ${mejorRacha === 1 ? 'día' : 'días'}${streakBadge ? ` · ${streakBadge}` : ''}`
+                : 'Empezá tu primera racha'}
+            </Text>
+            <BarraTramos
+              valor={streakDays}
+              total={nextMilestone}
+              color={colors.streak}
+              fondo={colors.surfaceContainerHigh}
             />
           </View>
-          <View style={styles.rachaFooter}>
-            <Text style={styles.rachaFooterText}>0</Text>
-            <Text style={styles.rachaFooterText}>{nextMilestone} días</Text>
+          <View style={styles.rachaDerecha}>
+            <MedallaRacha numero={streakDays} color={colors.streak} />
+            <Text style={styles.rachaFooterText}>
+              {Math.min(streakDays, nextMilestone)} / {nextMilestone} días
+            </Text>
           </View>
         </TouchableOpacity>
 
@@ -504,7 +634,8 @@ export default function HomeScreen({ navigation }) {
             value={`${displayCalories}`}
             unit="kcal"
             label="Quemadas"
-            iconColor={colors.streak}
+            iconColor={colors.primary}
+            tono="color"
             highlighted={isHistoryMode}
             highlightColor={colors.primary}
           />
@@ -513,7 +644,8 @@ export default function HomeScreen({ navigation }) {
             value={walkLabel}
             unit=""
             label="Caminado"
-            iconColor={colors.textSecondary}
+            iconColor={colors.text}
+            tono="gris"
             highlighted={isHistoryMode}
             highlightColor={colors.primary}
           />
@@ -550,16 +682,24 @@ export default function HomeScreen({ navigation }) {
         </View>
 
         {/* ── Entrenamiento de hoy ── */}
-        <View style={styles.sectionHeader}>
-          <View style={{ gap: 3 }}>
-            <Text style={styles.sectionTitle}>Tu Entrenamiento</Text>
+        <TouchableOpacity
+          style={styles.sectionHeader}
+          activeOpacity={0.7}
+          onPress={() => navigation.navigate('Rutina')}
+        >
+          <View style={{ gap: 3, flex: 1 }}>
+            <View style={styles.sectionTituloFila}>
+              <MaterialCommunityIcons name="arm-flex" size={24} color={colors.primary} />
+              <Text style={styles.sectionTitle}>Tu Entrenamiento</Text>
+            </View>
             <Text style={styles.sectionSub}>
               {todayDay
                 ? `Hoy estás en tu día ${todayDay.numero} de ${todayDayTitle}`
                 : cargandoRutina ? 'Cargando rutina...' : 'Armala vos o pedísela a tu entrenador'}
             </Text>
           </View>
-        </View>
+          <Ionicons name="chevron-forward" size={22} color={colors.primary} />
+        </TouchableOpacity>
 
         <TouchableOpacity
           activeOpacity={0.92}
@@ -632,12 +772,16 @@ export default function HomeScreen({ navigation }) {
 
 
 
-function StatCard({ icon, value, unit, label, iconColor, highlighted, highlightColor }) {
-  const { theme: { colors } } = useTheme();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
+// tono "color": fondo rosado suave (el color de la app); "gris": fondo gris claro.
+function StatCard({ icon, value, unit, label, iconColor, highlighted, highlightColor, tono = 'gris' }) {
+  const { theme: { colors, isDark } } = useTheme();
+  const styles = useMemo(() => makeStyles(colors, isDark), [colors, isDark]);
   return (
     <View style={[
       styles.statCard,
+      tono === 'color'
+        ? { backgroundColor: colors.primary + (isDark ? '1A' : '14'), borderColor: colors.primary + '26' }
+        : { backgroundColor: colors.surfaceContainerLow, borderColor: colors.borderLight },
       highlighted && {
         borderColor: highlightColor,
         borderWidth: 1.5,
@@ -648,9 +792,7 @@ function StatCard({ icon, value, unit, label, iconColor, highlighted, highlightC
         elevation: 4,
       },
     ]}>
-      <View style={[styles.statIconBg, { backgroundColor: iconColor + '18' }]}>
-        <Ionicons name={icon} size={18} color={iconColor} />
-      </View>
+      <Ionicons name={icon} size={24} color={iconColor} style={styles.statIcono} />
       <Text style={styles.statValue}>{value}</Text>
       {!!unit && <Text style={styles.statUnit}>{unit}</Text>}
       <Text style={styles.statLabel}>{label}</Text>
@@ -658,7 +800,112 @@ function StatCard({ icon, value, unit, label, iconColor, highlighted, highlightC
   );
 }
 
-function makeStyles(colors) { return StyleSheet.create({
+// Fondo decorativo: manchas suaves del color de la app arriba a la derecha,
+// detrás del encabezado y el saludo. Solo dibujo, no se puede tocar.
+function FondoOndas({ color, isDark }) {
+  const fuerza = isDark ? 0.10 : 0.16;
+  return (
+    <View pointerEvents="none" style={fondoStyles.wrap}>
+      <Svg width={340} height={420}>
+        <Defs>
+          <RadialGradient id="ondaA" cx="50%" cy="50%" r="50%">
+            <Stop offset="0" stopColor={color} stopOpacity={fuerza} />
+            <Stop offset="1" stopColor={color} stopOpacity={0} />
+          </RadialGradient>
+          <RadialGradient id="ondaB" cx="50%" cy="50%" r="50%">
+            <Stop offset="0" stopColor={color} stopOpacity={fuerza * 0.8} />
+            <Stop offset="1" stopColor={color} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Ellipse cx={300} cy={150} rx={170} ry={130} fill="url(#ondaA)" />
+        <Ellipse cx={330} cy={320} rx={150} ry={110} fill="url(#ondaB)" />
+        {/* Una curva suave, como una onda que baja */}
+        <Path
+          d="M 340 150 C 260 200, 300 280, 210 350 C 270 350, 320 320, 340 280 Z"
+          fill={color}
+          fillOpacity={fuerza * 0.35}
+        />
+      </Svg>
+    </View>
+  );
+}
+const fondoStyles = StyleSheet.create({
+  wrap: { position: 'absolute', top: 0, right: -spacing.lg },
+});
+
+// Barra de la racha partida en 7 tramos (cada tramo = total/7 días; se llena
+// de a poco, así también sirve para las metas de 14 y 30 días).
+function BarraTramos({ valor, total, color, fondo }) {
+  const TRAMOS = 7;
+  const porTramo = total / TRAMOS;
+  return (
+    <View style={tramosStyles.fila}>
+      {Array.from({ length: TRAMOS }, (_, i) => {
+        const lleno = Math.max(0, Math.min(1, (valor - i * porTramo) / porTramo));
+        return (
+          <View key={i} style={[tramosStyles.tramo, { backgroundColor: fondo }]}>
+            {lleno > 0 && (
+              <View style={[tramosStyles.relleno, { width: `${lleno * 100}%`, backgroundColor: color, shadowColor: color }]} />
+            )}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+const tramosStyles = StyleSheet.create({
+  fila:    { flexDirection: 'row', gap: 5, marginTop: 14 },
+  tramo:   { flex: 1, height: 8, borderRadius: 4, overflow: 'hidden' },
+  relleno: { height: '100%', borderRadius: 4, shadowOpacity: 0.6, shadowRadius: 4 },
+});
+
+// Medalla de la racha: el número en un círculo con borde blanco, cinta abajo
+// y ramitas de laurel a los costados. Todo del color que se le pase.
+const HOJAS_LAUREL = [112, 128, 144, 160, 176, 192];
+function MedallaRacha({ numero, color }) {
+  const { theme: { colors } } = useTheme();
+  const hojas = [];
+  HOJAS_LAUREL.forEach((a, i) => {
+    const rad = (a * Math.PI) / 180;
+    const x = 50 + 38 * Math.cos(rad);
+    const y = 40 + 38 * Math.sin(rad);
+    // Izquierda y su espejo a la derecha, con la hoja siguiendo la curva.
+    hojas.push(<Ellipse key={`i${i}`} cx={x} cy={y} rx={6} ry={2.8} fill={color} fillOpacity={0.35} transform={`rotate(${a + 60} ${x} ${y})`} />);
+    hojas.push(<Ellipse key={`d${i}`} cx={100 - x} cy={y} rx={6} ry={2.8} fill={color} fillOpacity={0.35} transform={`rotate(${120 - a} ${100 - x} ${y})`} />);
+  });
+  return (
+    <View style={medallaStyles.wrap}>
+      <Svg width={84} height={72} viewBox="0 0 100 86">
+        <Defs>
+          <RadialGradient id="medallaRelleno" cx="40%" cy="35%" r="70%">
+            <Stop offset="0" stopColor={color} stopOpacity={0.18} />
+            <Stop offset="1" stopColor={color} stopOpacity={0.45} />
+          </RadialGradient>
+        </Defs>
+        {hojas}
+        {/* Cinta */}
+        <Path d="M 38 54 L 38 80 L 50 72 L 62 80 L 62 54 Z" fill={color} />
+        {/* Medalla: aro de color, borde blanco y relleno suave */}
+        <Circle cx={50} cy={38} r={28} fill={color} fillOpacity={0.3} />
+        <Circle cx={50} cy={38} r={24} fill={colors.surface} />
+        <Circle cx={50} cy={38} r={24} fill="url(#medallaRelleno)" stroke="#ffffff" strokeWidth={3.5} />
+      </Svg>
+      <View pointerEvents="none" style={medallaStyles.numeroWrap}>
+        <Text style={[medallaStyles.numero, { color }]} numberOfLines={1} adjustsFontSizeToFit>
+          {numero}
+        </Text>
+      </View>
+    </View>
+  );
+}
+const medallaStyles = StyleSheet.create({
+  wrap:       { width: 84, height: 72 },
+  // El centro de la medalla está en y=38 de 86 → 31,8 px de 72.
+  numeroWrap: { position: 'absolute', left: 22, right: 22, top: 17, height: 30, alignItems: 'center', justifyContent: 'center' },
+  numero:     { fontSize: 22, fontWeight: '900' },
+});
+
+function makeStyles(colors, isDark = false) { return StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
@@ -681,40 +928,46 @@ function makeStyles(colors) { return StyleSheet.create({
     alignItems: 'center',
     gap: 10,
   },
-  avatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+  // Foto con aro de color y un filo claro entre el aro y la foto.
+  avatarAro: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     borderWidth: 2,
     borderColor: colors.primary,
+    padding: 2,
+    backgroundColor: colors.surface,
+  },
+  avatar: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 22,
   },
   avatarFallback: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: '100%',
+    height: '100%',
+    borderRadius: 22,
     backgroundColor: colors.primaryDim12,
-    borderWidth: 2,
-    borderColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarInitial: {
-    fontSize: 15,
+    fontSize: 17,
     fontWeight: typography.weights.black,
     color: colors.primary,
   },
   logoBlock: {
-    gap: 3,
+    gap: 4,
   },
   logoArriba: {
-    fontSize: 10,
-    fontWeight: typography.weights.black,
-    color: colors.primary,
-    letterSpacing: 1.5,
-    marginBottom: -2,
+    fontSize: 12,
+    fontWeight: typography.weights.semibold,
+    color: colors.text,
+    letterSpacing: 0.6,
+    marginBottom: -4,
   },
   logo: {
-    fontSize: typography.sizes.lg,
+    fontSize: 26,
     fontWeight: typography.weights.black,
     color: colors.primary,
     letterSpacing: -0.5,
@@ -772,17 +1025,17 @@ function makeStyles(colors) { return StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.streakDim,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: radius.full,
     borderWidth: 1,
     borderColor: colors.streakBorder,
-    gap: 5,
+    gap: 6,
   },
-  streakFire: { fontSize: 13 },
+  streakFire: { fontSize: 15 },
   streakPillText: {
-    fontSize: typography.sizes.sm,
-    fontWeight: typography.weights.semibold,
+    fontSize: 14,
+    fontWeight: typography.weights.bold,
     color: colors.streak,
   },
 
@@ -807,35 +1060,40 @@ function makeStyles(colors) { return StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: 'rgba(255,56,145,0.08)',
+    backgroundColor: colors.primary + (isDark ? '14' : '0F'),
     borderWidth: 1,
-    borderColor: 'rgba(255,56,145,0.25)',
+    borderColor: colors.primary + '40',
     borderRadius: radius.xl,
-    padding: spacing.lg,
-    marginBottom: spacing['2xl'],
+    paddingVertical: spacing.lg,
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.lg,
+    shadowColor: colors.primary,
+    shadowOpacity: isDark ? 0 : 0.12,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 4 },
   },
   trainerCardLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    gap: 16,
   },
   trainerCardIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,56,145,0.15)',
+    width: 52,
+    height: 52,
+    borderRadius: 16,
+    backgroundColor: colors.primary + '26',
     alignItems: 'center',
     justifyContent: 'center',
   },
   trainerCardTitle: {
-    fontSize: typography.sizes.base,
+    fontSize: typography.sizes.md,
     fontWeight: typography.weights.black,
-    color: '#FF3891',
-    marginBottom: 2,
+    color: colors.text,
+    marginBottom: 3,
   },
   trainerCardSub: {
-    fontSize: typography.sizes.xs,
-    color: 'rgba(255,56,145,0.7)',
+    fontSize: typography.sizes.sm,
+    color: colors.textSecondary,
     fontWeight: '500',
   },
 
@@ -844,15 +1102,51 @@ function makeStyles(colors) { return StyleSheet.create({
     alignItems: 'center',
     marginBottom: spacing['2xl'],
   },
+  // El anillo ocupa más que el hueco entre las flechas (por el halo): margen
+  // negativo para que las flechas queden alineadas con el borde de las tarjetas.
   ringRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
   },
   navArrow: {
-    width: 44,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: isDark ? colors.border : 'rgba(0,0,0,0.07)',
+    shadowColor: '#000',
+    shadowOpacity: isDark ? 0 : 0.06,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
+    zIndex: 1,
+  },
+  navArrowApagada: {
+    opacity: 0.4,
+  },
+  ringCaja: {
+    marginHorizontal: -4,
+  },
+  ringDisco: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: (RING_RADIUS - RING_STROKE / 2 - 5) * 2,
+    height: (RING_RADIUS - RING_STROKE / 2 - 5) * 2,
+    borderRadius: RING_RADIUS,
+    backgroundColor: isDark ? colors.surfaceContainerLow : colors.surface,
+    shadowColor: colors.primary,
+    shadowOpacity: isDark ? 0 : 0.18,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+  },
+  ringZapatilla: {
+    marginBottom: 2,
   },
   ringInner: {
     alignItems: 'center',
@@ -873,104 +1167,115 @@ function makeStyles(colors) { return StyleSheet.create({
   relojPunto: {
     marginTop: 10,
   },
+  barridoOro: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+  },
+  metaCumplida: {
+    marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.full,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: ORO.medio + (isDark ? '1F' : '26'),
+    borderWidth: 1,
+    borderColor: ORO.fuerte + (isDark ? '66' : '80'),
+  },
+  metaCumplidaTexto: {
+    fontSize: 10,
+    fontWeight: typography.weights.black,
+    color: isDark ? ORO.medio : ORO.viejo,
+    letterSpacing: 1.4,
+  },
   stepDateLabel: {
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 0.5,
     marginTop: 3,
   },
+  // Meta diaria + Progreso: dos tarjetas lado a lado, la de la meta más ancha.
   stepMeta: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    width: '90%',
+    gap: spacing.md,
+    width: '100%',
     marginTop: spacing.lg,
   },
-  goalChip: {
+  metaCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: radius.full,
-    borderWidth: 1.5,
+    gap: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+    borderRadius: radius.xl,
+    borderWidth: 1,
   },
-  goalChipText: {
+  metaCardMeta: {
+    flex: 1.3,
+    backgroundColor: colors.primary + (isDark ? '1A' : '14'),
+    borderColor: colors.primary + '59',
+  },
+  metaCardProgreso: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderColor: colors.primary + '33',
+  },
+  metaCardTextos: {
+    flex: 1,
+  },
+  metaCardLabel: {
     fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 0.2,
+    fontWeight: typography.weights.medium,
+    color: colors.textSecondary,
+    marginBottom: 1,
   },
-  stepMetaProgress: {
-    fontSize: typography.sizes.sm,
-    fontWeight: typography.weights.bold,
+  metaCardValor: {
+    fontSize: typography.sizes.md,
+    fontWeight: typography.weights.black,
     color: colors.primary,
-    textShadowColor: colors.primaryShadow,
-    textShadowRadius: 6,
   },
 
-  // Racha
+  // Racha (sigue en naranja)
   rachaCard: {
-    backgroundColor: colors.surfaceContainerLow,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    backgroundColor: colors.surface,
     borderRadius: radius.xl,
     borderWidth: 1,
     borderColor: colors.streakFaint,
-    padding: spacing.lg,
+    paddingVertical: spacing.lg,
+    paddingLeft: spacing.xl,
+    paddingRight: spacing.md,
     marginBottom: spacing.lg,
+    shadowColor: colors.streak,
+    shadowOpacity: isDark ? 0 : 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
   },
-  rachaHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  rachaIzquierda: {
+    flex: 1,
+  },
+  rachaDerecha: {
     alignItems: 'center',
-    marginBottom: spacing.md,
+    gap: 2,
   },
   rachaTitle: {
-    fontSize: typography.sizes.base,
-    fontWeight: typography.weights.bold,
+    fontSize: 19,
+    fontWeight: typography.weights.black,
     color: colors.text,
-    marginBottom: 2,
+    marginBottom: 3,
   },
   rachaSubtitle: {
-    fontSize: typography.sizes.xs,
+    fontSize: typography.sizes.sm,
     color: colors.textSecondary,
   },
-  rachaBadge: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.full,
-    backgroundColor: colors.streakFaint,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.streakBorder,
-  },
-  rachaBadgeText: {
-    fontSize: typography.sizes.md,
-    fontWeight: typography.weights.black,
-    color: colors.streak,
-  },
-  rachaBarTrack: {
-    height: 7,
-    backgroundColor: colors.surfaceContainerHigh,
-    borderRadius: radius.full,
-    overflow: 'hidden',
-    marginBottom: spacing.xs,
-  },
-  rachaBarFill: {
-    height: '100%',
-    backgroundColor: colors.streak,
-    borderRadius: radius.full,
-    shadowColor: colors.streak,
-    shadowOpacity: 0.6,
-    shadowRadius: 6,
-  },
-  rachaFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 4,
-  },
   rachaFooterText: {
-    fontSize: typography.sizes.xs,
-    color: colors.textTertiary,
+    fontSize: typography.sizes.sm,
+    fontWeight: typography.weights.medium,
+    color: colors.textSecondary,
   },
 
   // Stats
@@ -1010,13 +1315,15 @@ function makeStyles(colors) { return StyleSheet.create({
   },
   statCard: {
     flex: 1,
-    backgroundColor: colors.surfaceContainerLow,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
     borderWidth: 1,
-    borderColor: colors.borderLight,
-    padding: spacing.md,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.md,
     alignItems: 'center',
-    gap: 3,
+    gap: 2,
+  },
+  statIcono: {
+    marginBottom: 4,
   },
   statIconBg: {
     width: 36,
@@ -1027,17 +1334,17 @@ function makeStyles(colors) { return StyleSheet.create({
     marginBottom: 4,
   },
   statValue: {
-    fontSize: typography.sizes.md,
+    fontSize: typography.sizes.lg,
     fontWeight: typography.weights.black,
     color: colors.text,
   },
   statUnit: {
-    fontSize: 10,
+    fontSize: 13,
     color: colors.textSecondary,
   },
   statLabel: {
-    fontSize: 10,
-    color: colors.textTertiary,
+    fontSize: 13,
+    color: colors.textSecondary,
     textAlign: 'center',
   },
 
@@ -1048,9 +1355,14 @@ function makeStyles(colors) { return StyleSheet.create({
     alignItems: 'center',
     marginBottom: spacing.md,
   },
+  sectionTituloFila: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   sectionTitle: {
-    fontSize: typography.sizes.md,
-    fontWeight: typography.weights.bold,
+    fontSize: typography.sizes.lg,
+    fontWeight: typography.weights.black,
     color: colors.text,
   },
   sectionLink: {
@@ -1059,7 +1371,7 @@ function makeStyles(colors) { return StyleSheet.create({
     fontWeight: typography.weights.semibold,
   },
   sectionSub: {
-    fontSize: typography.sizes.xs,
+    fontSize: typography.sizes.sm,
     color: colors.textSecondary,
     fontWeight: typography.weights.medium,
   },

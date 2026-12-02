@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { View, StyleSheet, Animated, Easing, Platform } from 'react-native';
-import Svg, { Circle, G, Defs, RadialGradient, Stop } from 'react-native-svg';
+import Svg, { Circle, G, Defs, RadialGradient, LinearGradient, Stop } from 'react-native-svg';
 import { useTheme } from '../../context/ThemeContext';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -13,6 +13,12 @@ export default function ProgressRing({
   trackColor,
   replayKey,
   duration = 1500,
+  // Degradé opcional para el arco sólido (por ejemplo, el dorado de la meta
+  // cumplida). Los halos usan `color`.
+  gradiente,
+  // 'out' (por defecto) o 'inOut' (la misma curva que la luz del festejo de la
+  // meta, para que el barrido dorado vaya pegado a ella).
+  curva = 'out',
   children,
 }) {
   const { theme: { colors } } = useTheme();
@@ -34,10 +40,10 @@ export default function ProgressRing({
     Animated.timing(anim, {
       toValue: clamped,
       duration,
-      easing: Easing.out(Easing.cubic),
+      easing: curva === 'inOut' ? Easing.inOut(Easing.cubic) : Easing.out(Easing.cubic),
       useNativeDriver: false,
     }).start();
-  }, [replayKey, clamped, duration, anim]);
+  }, [replayKey, clamped, duration, anim, curva]);
 
   const dashoffset = anim.interpolate({
     inputRange: [0, 100],
@@ -48,6 +54,15 @@ export default function ProgressRing({
   return (
     <View style={[{ width: size, height: size }, styles.glowWrap, { shadowColor: arcColor }]}>
       <Svg width={size} height={size}>
+        {gradiente && (
+          <Defs>
+            <LinearGradient id="arcoGrad" x1="0" y1="0" x2="1" y2="1">
+              {gradiente.map((c, i) => (
+                <Stop key={i} offset={String(i / (gradiente.length - 1))} stopColor={c} />
+              ))}
+            </LinearGradient>
+          </Defs>
+        )}
         {/* Resplandor de fondo. En iOS lo hace la sombra de color; Android no
             dibuja sombras de color, así que ahí va un degradé radial. */}
         {Platform.OS === 'android' && (
@@ -74,9 +89,10 @@ export default function ProgressRing({
           {/* Glow interior */}
           <AnimatedCircle cx={cx} cy={cy} r={radius} stroke={arcColor} strokeWidth={strokeWidth + 7}  strokeOpacity={0.32} fill="none" strokeDasharray={dashArc} strokeDashoffset={dashoffset} strokeLinecap="round" />
           {/* Arco sólido */}
-          <AnimatedCircle cx={cx} cy={cy} r={radius} stroke={arcColor} strokeWidth={strokeWidth}       fill="none"         strokeDasharray={dashArc} strokeDashoffset={dashoffset} strokeLinecap="round" />
-          {/* Filo blanco LED */}
-          <AnimatedCircle cx={cx} cy={cy} r={radius} stroke={colors.text} strokeWidth={Math.max(strokeWidth * 0.32, 2)} strokeOpacity={0.85} fill="none" strokeDasharray={dashArc} strokeDashoffset={dashoffset} strokeLinecap="round" />
+          <AnimatedCircle cx={cx} cy={cy} r={radius} stroke={gradiente ? 'url(#arcoGrad)' : arcColor} strokeWidth={strokeWidth} fill="none" strokeDasharray={dashArc} strokeDashoffset={dashoffset} strokeLinecap="round" />
+          {/* Filo blanco LED. Siempre blanco: con colors.text en modo claro
+              quedaba una línea negra en el medio del anillo. */}
+          <AnimatedCircle cx={cx} cy={cy} r={radius} stroke="#ffffff" strokeWidth={Math.max(strokeWidth * 0.32, 2)} strokeOpacity={0.85} fill="none" strokeDasharray={dashArc} strokeDashoffset={dashoffset} strokeLinecap="round" />
         </G>
       </Svg>
       {children && (

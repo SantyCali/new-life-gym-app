@@ -57,9 +57,11 @@ const N       = 4;
 const PILL_M  = 16;                 // margen a los costados de la pantalla
 const PILL_P  = 6;                  // relleno interno de la pastilla
 const TAB_W   = (SW - 2 * PILL_M - 2 * PILL_P) / N;
-const IND_W   = 28;
-const IND_H   = 3;
-const PILL_H  = 62;
+// Pastilla de color detrás de la pestaña activa: separada 4 px de los
+// costados de la pestaña y 7 px de arriba y abajo de la barra.
+const IND_MARGEN_X = 4;
+const IND_MARGEN_Y = 7;
+const PILL_H  = 68;
 const PAD_TOP = 6;
 const padAbajo = (insets) => insets.bottom + (Platform.OS === 'ios' ? 4 : 10);
 
@@ -84,7 +86,7 @@ const SPRING = {
 const ICON = {
   Inicio: { filled: 'home',    outline: 'home-outline'    },
   Rutina: { filled: 'barbell', outline: 'barbell-outline' },
-  Retos:  { filled: 'medal',   outline: 'medal-outline'   },
+  Retos:  { filled: 'trophy',  outline: 'trophy-outline'  },
   Perfil: { filled: 'person',  outline: 'person-outline'  },
 };
 
@@ -120,7 +122,7 @@ function TabItem({ route, index, position, indScale, onPress }) {
     .onEnd(() => {
       'worklet';
       indScale.value = withSequence(
-        withTiming(0, { duration: 55,  easing: Easing.out(Easing.quad)  }),
+        withTiming(0.9, { duration: 55,  easing: Easing.out(Easing.quad)  }),
         withTiming(1, { duration: 180, easing: Easing.out(Easing.cubic) }),
       );
       position.value = withSpring(index, SPRING);
@@ -133,15 +135,15 @@ function TabItem({ route, index, position, indScale, onPress }) {
         <Animated.View style={scaleStyle}>
           <View style={[st.iconBox, st.center]}>
             <Animated.View style={[StyleSheet.absoluteFill, st.center, inactiveOpacity]}>
-              <Ionicons name={meta.filled} size={24} color={colors.textTertiary} />
+              <Ionicons name={meta.filled} size={25} color={colors.textSecondary} />
             </Animated.View>
             <Animated.View style={[StyleSheet.absoluteFill, st.center, st.iconGlow, { shadowColor: colors.primary }, activeOpacity]}>
-              <Ionicons name={meta.filled} size={24} color={colors.primary} />
+              <Ionicons name={meta.filled} size={25} color={colors.primary} />
             </Animated.View>
           </View>
 
           <View style={st.labelBox}>
-            <Animated.Text style={[st.label, { color: colors.textTertiary }, inactiveOpacity]}>
+            <Animated.Text style={[st.label, { color: colors.textSecondary }, inactiveOpacity]}>
               {route.name}
             </Animated.Text>
             <Animated.Text style={[st.label, StyleSheet.absoluteFill, st.center, { color: colors.primary }, activeOpacity]}>
@@ -163,6 +165,9 @@ export default function PremiumTabBar({ state, navigation }) {
   const indScale       = useSharedValue(1);
   const startPos       = useSharedValue(0);
   const lastHapticIdx  = useSharedValue(state.index);
+  // Ancho real de cada pestaña (medido): con el calculado desde la pantalla
+  // la rayita quedaba corrida unos píxeles del ícono.
+  const anchoTab       = useSharedValue(TAB_W);
 
   // Indicator + container colors as SharedValues so they update with theme
   const primarySV = useSharedValue(colors.primary);
@@ -189,10 +194,14 @@ export default function PremiumTabBar({ state, navigation }) {
 
   // Animations are started on the UI thread in TabItem's tapGesture worklet.
   // handlePress only dispatches the navigation (JS thread concern).
+  // Avisa "tabPress" como la barra de React Navigation: si ya estás en esa
+  // pestaña, la pantalla sube arriba de todo (useScrollToTop).
   const handlePress = useCallback((index) => {
     Haptics.selectionAsync();
-    navigateTo(state.routes[index].name);
-  }, [state.routes, navigateTo]);
+    const route = state.routes[index];
+    const evento = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+    if (state.index !== index && !evento.defaultPrevented) navigateTo(route.name);
+  }, [state.routes, state.index, navigation, navigateTo]);
 
   const panGesture = Gesture.Pan()
     .activeOffsetX([-8, 8])
@@ -205,7 +214,7 @@ export default function PremiumTabBar({ state, navigation }) {
     })
     .onUpdate((e) => {
       'worklet';
-      const next    = startPos.value + e.translationX / TAB_W;
+      const next    = startPos.value + e.translationX / anchoTab.value;
       const clamped = Math.max(0, Math.min(N - 1, next));
       position.value = clamped;
       const rounded = Math.round(clamped);
@@ -215,7 +224,7 @@ export default function PremiumTabBar({ state, navigation }) {
       }
     })
     .onEnd((e) => {
-      const projected = position.value + (e.velocityX / TAB_W) * 0.12;
+      const projected = position.value + (e.velocityX / anchoTab.value) * 0.12;
       const target    = Math.max(0, Math.min(N - 1, Math.round(projected)));
       position.value  = withSpring(target, SPRING);
       indScale.value  = withTiming(1, { duration: 100, easing: Easing.out(Easing.cubic) });
@@ -227,14 +236,14 @@ export default function PremiumTabBar({ state, navigation }) {
       }
     });
 
-  // Indicator: transform + reactive colors in one animated style
+  // Pastilla de la pestaña activa: se desliza con el dedo y late al tocar.
   const indicatorStyle = useAnimatedStyle(() => ({
+    width: anchoTab.value - IND_MARGEN_X * 2,
     transform: [
-      { translateX: PILL_P + position.value * TAB_W + (TAB_W - IND_W) / 2 },
-      { scaleX:     indScale.value },
+      { translateX: position.value * anchoTab.value + IND_MARGEN_X },
+      { scale:      indScale.value },
     ],
-    backgroundColor: primarySV.value,
-    shadowColor:     primarySV.value,
+    backgroundColor: primarySV.value + '1F',
   }));
 
   // Pastilla: fondo + borde reactivos al tema
@@ -247,11 +256,13 @@ export default function PremiumTabBar({ state, navigation }) {
     <GestureDetector gesture={panGesture}>
       <View style={[st.container, { paddingBottom: padAbajo(insets) }]} pointerEvents="box-none">
         <Animated.View style={[st.pill, pillDynStyle, { height: PILL_H }]}>
-        {/* Línea brillante arriba de la pestaña activa */}
-        <Animated.View pointerEvents="none" style={[st.indicator, indicatorStyle]} />
-
         {/* Tab buttons — each has its own nested Gesture.Tap() detector */}
-        <View style={st.row}>
+        <View
+          style={st.row}
+          onLayout={(e) => { anchoTab.value = e.nativeEvent.layout.width / N; }}
+        >
+          {/* Pastilla de color detrás de la pestaña activa (medida sobre la fila) */}
+          <Animated.View pointerEvents="none" style={[st.indicator, indicatorStyle]} />
           {state.routes.map((route, index) => (
             <TabItem
               key={route.key}
@@ -281,7 +292,7 @@ const st = StyleSheet.create({
     paddingHorizontal: PILL_M,
   },
   pill: {
-    borderRadius: 26,
+    borderRadius: 30,
     borderWidth: 1,
     paddingHorizontal: PILL_P,
     shadowColor: '#000',
@@ -296,10 +307,9 @@ const st = StyleSheet.create({
     alignItems: 'center',
   },
   tabBtn: {
-    width: TAB_W,
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingTop: 4,
   },
   iconGlow: {
     shadowOpacity: 0.8,
@@ -307,12 +317,12 @@ const st = StyleSheet.create({
     shadowOffset: { width: 0, height: 0 },
   },
   iconBox: {
-    width: 24,
-    height: 24,
+    width: 26,
+    height: 26,
   },
   labelBox: {
     marginTop: 3,
-    height: 14,
+    height: 16,
     alignItems: 'center',
     justifyContent: 'center',
     alignSelf: 'center',
@@ -322,21 +332,16 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   label: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '600',
     letterSpacing: 0.2,
     textAlign: 'center',
   },
   indicator: {
     position:     'absolute',
-    top:          -2,
+    top:          IND_MARGEN_Y,
+    bottom:       IND_MARGEN_Y,
     left:         0,
-    width:        IND_W,
-    height:       IND_H,
-    borderRadius: IND_H,
-    shadowOpacity: 0.9,
-    shadowRadius:  8,
-    shadowOffset:  { width: 0, height: 0 },
-    elevation:     8,
+    borderRadius: 20,
   },
 });

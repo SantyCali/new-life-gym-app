@@ -39,7 +39,7 @@ import * as Haptics from 'expo-haptics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import PantallaSegura from '../components/ui/PantallaSegura';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useScrollToTop } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { typography, spacing, radius } from '../theme';
 import { useTheme } from '../context/ThemeContext';
@@ -115,13 +115,15 @@ export default function PerfilScreen({ navigation }) {
   // Los que no son socios del gym no ven quién está en el gym (ver useAccesoGym).
   const soloPodometro = esSoloPodometro(useAccesoGym().estado);
   const { steps: liveSteps } = useStepContext() ?? { steps: 0 };
-  const { isAtGym, showCumple } = useGymEvents();
+  const { isAtGym, showCumple, probarMeta } = useGymEvents();
   const [activeTab, setActiveTab]     = useState('peso');
   const [drawerOpen, setDrawerOpen]   = useState(false);
   const [editVisible, setEditVisible] = useState(false);
   const [photoPreview, setPhotoPreview] = useState(false);
   const scrollRef       = React.useRef(null);
   const scrollOffsetRef = React.useRef(0);
+  // Tocar la pestaña estando ya en ella sube arriba de todo.
+  useScrollToTop(scrollRef);
   const slideAnim    = useSharedValue(DRAWER_WIDTH);
   const fadeAnim     = useSharedValue(0);
   // Entrada al cambiar de pestaña (arranca visible: ver useEntradaPantalla).
@@ -462,6 +464,16 @@ export default function PerfilScreen({ navigation }) {
                 style={{ backgroundColor: '#DB2777', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12 }}
               >
                 <Text style={{ color: '#fff', fontWeight: '800', fontSize: 13 }}>🎂 Cumple</Text>
+              </TouchableOpacity>
+              {/* El festejo de la meta de pasos en Inicio: dorado 30 s y vuelve a la normalidad. */}
+              <TouchableOpacity
+                onPress={() => {
+                  probarMeta();
+                  navigation.navigate('Inicio');
+                }}
+                style={{ backgroundColor: '#B8860B', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12 }}
+              >
+                <Text style={{ color: '#fff', fontWeight: '800', fontSize: 13 }}>✨ Meta</Text>
               </TouchableOpacity>
             </View>
           )}

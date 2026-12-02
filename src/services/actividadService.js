@@ -81,6 +81,13 @@ export function registrarActividad(uid, { abrio = false, nombre = '', apellido =
   return guardar();
 }
 
+// Solo el nombre (sin tocar "ultima" ni "enApp"): cargar el perfil no es estar
+// usando la app (puede ser el iPhone despertándola en segundo plano).
+export function guardarNombreActividad(uid, nombre, apellido = '') {
+  if (!uid || !nombre) return Promise.resolve();
+  return setDoc(doc(db, 'actividad', uid), { nombre, apellido }, { merge: true }).catch(() => {});
+}
+
 export function salirDeLaApp(uid) {
   if (!uid) return Promise.resolve();
   return setDoc(doc(db, 'actividad', uid), { enApp: false, ultima: serverTimestamp() }, { merge: true }).catch(() => {});
