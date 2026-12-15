@@ -93,6 +93,21 @@ export function subscribeToWorkoutLogs(clienteId, onChange) {
   }, () => onChange([]));
 }
 
+// Huella del contenido de la rutina, para saber si cambió de verdad (ej. el
+// aviso a los entrenadores). Ignora los ids internos y los días vacíos: guardar
+// sin tocar nada, o agregar un día sin ejercicios, no cuenta como cambio.
+export function huellaRutina(dias) {
+  return JSON.stringify((dias ?? [])
+    .filter((d) => d?.ejercicios?.length)
+    .map((d) => ({
+      nombre: (d.nombre ?? '').trim(),
+      ejercicios: d.ejercicios.map((e) => [
+        e.exerciseId, Number(e.series) || 0, String(e.repeticiones ?? ''),
+        e.carga ?? null, (e.observaciones ?? '').trim(), e.superserie ?? null, e.descanso ?? null,
+      ]),
+    })));
+}
+
 // ── Helpers: build a fresh day / exercise slot ────────────────────────────────
 
 export function makeDay(numero) {

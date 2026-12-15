@@ -18,7 +18,7 @@ import { useTheme } from '../../context/ThemeContext';
 import useAuth from '../../hooks/useAuth';
 import { typography, spacing, radius } from '../../theme';
 import { MUSCLE_GROUPS, EXERCISES_BY_GROUP, EXERCISES, grupoEsNuevo } from '../../constants/exercises';
-import { saveRoutine, makeDay, makeExerciseSlot } from '../../services/routineService';
+import { saveRoutine, makeDay, makeExerciseSlot, huellaRutina } from '../../services/routineService';
 import { avisarRutinaDelAlumno } from '../../services/avisosService';
 import { guardarPlantilla } from '../../services/plantillasService';
 import { getExerciseImage, getExerciseGif } from '../../constants/exerciseMedia';
@@ -204,6 +204,8 @@ export default function RoutineEditorScreen({ route, navigation }) {
   const routineIdRef = React.useRef(existingRoutine?.id ?? null);
   // Se avisa a los entrenadores una vez por visita al editor, no en cada Guardar.
   const avisadoRef = React.useRef(false);
+  // Cómo estaba la rutina al abrir el editor: si al guardar quedó igual, no se avisa.
+  const huellaInicialRef = React.useRef(huellaRutina(existingRoutine?.dias));
 
   const activeDay = days.find(d => d.id === activeDayId) ?? days[0];
 
@@ -327,7 +329,8 @@ export default function RoutineEditorScreen({ route, navigation }) {
       routineIdRef.current = savedId;
       // Alguien se armó o modificó su propia rutina: aviso a los entrenadores
       // (a todos, también si es un entrenador; ver avisosService).
-      if (esPropia && !avisadoRef.current) {
+      const cambio = eraNueva || huellaRutina(days) !== huellaInicialRef.current;
+      if (esPropia && cambio && !avisadoRef.current) {
         avisadoRef.current = true;
         avisarRutinaDelAlumno({ uid: cliente.uid, nombre: cliente.nombre, apellido: cliente.apellido, nueva: eraNueva });
       }
