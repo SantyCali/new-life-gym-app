@@ -24,7 +24,7 @@ import {
 } from '@dnd-kit/sortable';
 import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
-import { EXERCISES, MUSCLE_GROUPS } from '../../../src/constants/exercises.js';
+import { EXERCISES, MUSCLE_GROUPS, grupoEsNuevo } from '../../../src/constants/exercises.js';
 import { getExerciseGif, getExerciseImage } from '../../../src/constants/exerciseMedia.js';
 
 // Armar la rutina de un socio desde el panel. Se guarda en el mismo lugar que
@@ -621,6 +621,7 @@ const sinTildes = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, ''
 const ICONO_GRUPO = {
   pecho: 'fitness_center', espalda: 'arrow_upward', hombros: 'accessibility_new', biceps: 'bolt',
   triceps: 'bolt', piernas: 'directions_walk', core: 'radio_button_unchecked', gluteos: 'favorite', cardio: 'speed',
+  calistenia: 'sports_gymnastics', funcional: 'local_fire_department',
 };
 
 // Buscador de ejercicios, como el de la app: buscá por nombre o elegí un
@@ -662,9 +663,10 @@ function ElegirEjercicio({ onClose, onElegir }) {
               <button
                 key={g.id}
                 onClick={() => setGrupo((x) => (x === g.id ? null : g.id))}
-                className={`flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${grupo === g.id ? 'border-accent bg-accent/15 text-accent' : 'border-transparent bg-surfaceHigh text-textSecondary hover:text-text'}`}
+                className={`relative flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${grupo === g.id ? 'border-accent bg-accent/15 text-accent' : 'border-transparent bg-surfaceHigh text-textSecondary hover:text-text'}`}
               >
                 <Icon name={ICONO_GRUPO[g.id] ?? 'fitness_center'} className="text-sm" /> {g.label}
+                <NuevoBadge mostrar={grupoEsNuevo(g.id)} />
               </button>
             ))}
           </div>

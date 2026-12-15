@@ -83,6 +83,13 @@ export async function deleteWeightEntry(uid, date) {
 
 // Returns { 'YYYY-MM-DD': stepCount } for the last 7 days
 export async function fetchWeeklyStepHistory(uid) {
+  return (await fetchWeeklyStepDays(uid)).pasos;
+}
+
+// Lo mismo, con la misma lectura, pero además qué días se cumplió la meta
+// ({ 'YYYY-MM-DD': true }, de `metaCumplida`, la marca que usa la racha).
+// Inicio lo usa para pintar de dorado el anillo de los días anteriores.
+export async function fetchWeeklyStepDays(uid) {
   const sevenDaysAgo = new Date();
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
   const y = sevenDaysAgo.getFullYear();
@@ -91,9 +98,13 @@ export async function fetchWeeklyStepHistory(uid) {
   const fromDate = `${y}-${mo}-${dy}`;
   const colRef = collection(db, USERS_COLLECTION, uid, 'stepsHistory');
   const snap = await getDocs(query(colRef, where('date', '>=', fromDate)));
-  const map = {};
-  snap.docs.forEach(d => { map[d.id] = d.data().steps ?? 0; });
-  return map;
+  const pasos = {};
+  const metas = {};
+  snap.docs.forEach(d => {
+    pasos[d.id] = d.data().steps ?? 0;
+    if (d.data().metaCumplida === true) metas[d.id] = true;
+  });
+  return { pasos, metas };
 }
 
 // Returns { 'YYYY-MM-DD': gymMinutes } for the last 7 days — mismo patrón que

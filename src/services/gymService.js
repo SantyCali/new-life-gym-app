@@ -301,11 +301,27 @@ function computePresence(docs) {
 // Applies the same 90-min window as the admin panel.
 // Also schedules a local timer to auto-clear presence when the window expires,
 // so the banner disappears even if Firestore doesn't update.
+// Ingresos de un DNI desde un momento (ms). Antes se pedían TODOS sus
+// ingresos (90 y pico para alguien que va seguido: esas lecturas cada vez que
+// se abría la app y, en Android, cada 15 min con la app cerrada), aunque la
+// presencia solo mira los de hoy y de la última hora y media. Usa el índice
+// dni + fechaHora; sin índice, la consulta de antes (mismo resultado).
+function consultaIngresosDesde(gymDni, desdeMs, conIndice = true) {
+  return conIndice
+    ? query(COL, where('dni', '==', gymDni.trim()), where('fechaHora', '>', Timestamp.fromMillis(desdeMs)))
+    : query(COL, where('dni', '==', gymDni.trim()));
+}
+
 export function subscribeToUserPresence(gymDni, onPresent) {
   let expiryTimer = null;
 
-  const q = query(COL, where('dni', '==', gymDni.trim()));
-  const unsub = onSnapshot(q, snap => {
+  // Desde la medianoche (o la última hora y media, si es más temprano): no se
+  // necesita nada anterior. Los ingresos nuevos llegan igual al listener.
+  const medianoche = new Date();
+  medianoche.setHours(0, 0, 0, 0);
+  const desdeMs = Math.min(medianoche.getTime(), Date.now() - ACTIVE_MS);
+  let unsub = () => {};
+  const escuchar = (conIndice) => { unsub = onSnapshot(consultaIngresosDesde(gymDni, desdeMs, conIndice), snap => {
     if (expiryTimer) { clearTimeout(expiryTimer); expiryTimer = null; }
 
     const { present, latestCheckinMs } = computePresence(snap.docs);
@@ -316,9 +332,12 @@ export function subscribeToUserPresence(gymDni, onPresent) {
       if (remaining > 0) expiryTimer = setTimeout(() => onPresent(false, latestCheckinMs), remaining);
     }
   }, err => {
+    // Sin el índice: se vuelve a escuchar con la consulta de antes.
+    if (conIndice && err?.code === 'failed-precondition') { escuchar(false); return; }
     console.error('[GymPresence] Firestore error:', err.code, err.message);
     onPresent(false, 0);
-  });
+  }); };
+  escuchar(true);
 
   return () => { if (expiryTimer) clearTimeout(expiryTimer); unsub(); };
 }
@@ -326,8 +345,12 @@ export function subscribeToUserPresence(gymDni, onPresent) {
 // Chequeo puntual (sin listener) de la misma presencia, para usar desde la
 // tarea en background — ahí no hay un componente montado que pueda sostener
 // un onSnapshot en vivo. Devuelve { present, latestCheckinMs }.
+// Mira las últimas 6 horas: la tarea en segundo plano solo usa el último
+// ingreso si es posterior a una entrada guardada de hace menos de 4 horas.
 export async function getUserPresenceOnce(gymDni) {
-  const q = query(COL, where('dni', '==', gymDni.trim()));
-  const snap = await getDocs(q);
+  const desdeMs = Date.now() - 6 * 60 * 60 * 1000;
+  let snap;
+  try { snap = await getDocs(consultaIngresosDesde(gymDni, desdeMs)); }
+  catch { snap = await getDocs(consultaIngresosDesde(gymDni, desdeMs, false)); }
   return computePresence(snap.docs);
 }

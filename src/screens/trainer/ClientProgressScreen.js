@@ -145,27 +145,51 @@ export default function ClientProgressScreen({ route, navigation }) {
   // Swipe (mismo patrón que Home/Perfil: shared value sobre RNGH, sin tocar el ScrollView)
   const stepsTranslateX = useSharedValue(0);
   const dayOffsetShared  = useSharedValue(0);
-  useEffect(() => { dayOffsetShared.value = dayOffset; }, [dayOffset]);
+
+  // Dos toques rápidos y día nuevo recién dibujado al entrar: igual que en
+  // HomeScreen (doNavigate), ver la explicación ahí.
+  const saliendo = useSharedValue(false);
+  const dayOffsetRef = useRef(0);
+  useEffect(() => {
+    dayOffsetRef.current = dayOffset;
+    if (!saliendo.value) { dayOffsetShared.value = dayOffset; return; }
+    if (dayOffsetShared.value !== dayOffset) { setDayOffset(dayOffsetShared.value); return; }
+    stepsTranslateX.value = withSpring(0, { damping: 35, stiffness: 400 });
+    saliendo.value = false;
+  }, [dayOffset]);
+
+  const terminarSalida = useCallback((destino) => {
+    if (destino === dayOffsetRef.current) {
+      dayOffsetShared.value = destino;
+      stepsTranslateX.value = withSpring(0, { damping: 35, stiffness: 400 });
+      saliendo.value = false;
+      return;
+    }
+    setDayOffset(destino);
+  }, [stepsTranslateX, dayOffsetShared, saliendo]);
 
   const navigateStepsDay = useCallback((dir) => {
     const cur  = dayOffsetShared.value;
     const next = Math.max(-6, Math.min(0, cur + dir));
     if (next === cur) {
-      stepsTranslateX.value = withSpring(0, { damping: 35, stiffness: 400 });
+      if (!saliendo.value) stepsTranslateX.value = withSpring(0, { damping: 35, stiffness: 400 });
       return;
     }
+    dayOffsetShared.value = next;
+    if (saliendo.value) return;
+    saliendo.value = true;
     const exitSide = dir < 0 ? 150 : -150;
-    stepsTranslateX.value = withTiming(exitSide, { duration: 150 }, () => {
+    stepsTranslateX.value = withTiming(exitSide, { duration: 150 }, (terminada) => {
       'worklet';
-      runOnJS(setDayOffset)(next);
-      stepsTranslateX.value = -exitSide;
-      stepsTranslateX.value = withSpring(0, { damping: 35, stiffness: 400 });
+      if (!terminada) return;
+      stepsTranslateX.value = -exitSide; // del otro lado, invisible
+      runOnJS(terminarSalida)(dayOffsetShared.value);
     });
-  }, [stepsTranslateX, dayOffsetShared]);
+  }, [stepsTranslateX, dayOffsetShared, saliendo, terminarSalida]);
 
   const stepsCardAnimStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: stepsTranslateX.value }],
-    opacity: interpolate(Math.abs(stepsTranslateX.value), [0, 100], [1, 0.25], Extrapolation.CLAMP),
+    opacity: interpolate(Math.abs(stepsTranslateX.value), [0, 100, 145], [1, 0.25, 0], Extrapolation.CLAMP),
   }));
 
   const stepsPanGesture = useMemo(() => Gesture.Pan()

@@ -113,6 +113,66 @@ export async function recuperarSesion() {
   }
 }
 
+// Lo mismo, pero en segundo plano (tarea de pasos con la app cerrada), donde no
+// se puede recargar la app. Ahí Firebase también borra la sesión al arrancar y,
+// como nadie la recuperaba, no se acreditaban puntos ni racha hasta que la
+// persona abría la app (había gente con semanas de pasos sin acreditar). En vez
+// de recargar, se arma el usuario con la copia renovada y se le pasa a Firebase
+// (updateCurrentUser), que además lo vuelve a guardar en el celular.
+// Devuelve el usuario o null.
+const CLAVE_INTENTO_FONDO = 'nlg_sesion_recuperando_fondo_en';
+const ENTRE_INTENTOS_FONDO_MS = 5 * 60 * 1000;
+export async function recuperarSesionEnSegundoPlano(auth) {
+  try {
+    const guardada = await AsyncStorage.getItem(CLAVE_RESPALDO);
+    if (!guardada) return null; // nunca entró o cerró sesión
+    const ultimo = Number(await AsyncStorage.getItem(CLAVE_INTENTO_FONDO)) || 0;
+    if (Date.now() - ultimo < ENTRE_INTENTOS_FONDO_MS) return null;
+    await AsyncStorage.setItem(CLAVE_INTENTO_FONDO, String(Date.now()));
+
+    const usuario = JSON.parse(guardada);
+    const sts = usuario?.stsTokenManager;
+    if (!usuario?.uid || !sts?.refreshToken) return null;
+
+    let r;
+    try {
+      r = await pedir(`https://securetoken.googleapis.com/v1/token?key=${firebaseConfig.apiKey}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(sts.refreshToken)}`,
+      });
+    } catch {
+      await AsyncStorage.removeItem(CLAVE_INTENTO_FONDO).catch(() => {});
+      return null; // sin internet: se reintenta la próxima vez
+    }
+    const mensaje = r.cuerpo?.error?.message ?? '';
+    if (!r.ok || !r.cuerpo?.id_token || r.cuerpo?.user_id !== usuario.uid) {
+      if (SESION_INVALIDA.some((m) => mensaje.startsWith(m))) await borrarRespaldoSesion();
+      return null;
+    }
+
+    usuario.stsTokenManager = {
+      refreshToken: r.cuerpo.refresh_token || sts.refreshToken,
+      accessToken: r.cuerpo.id_token,
+      expirationTime: Date.now() + Number(r.cuerpo.expires_in || 3600) * 1000,
+    };
+    // Si la app ya la volvió a poner mientras tanto, no se toca.
+    if (auth.currentUser) return auth.currentUser;
+    // UserImpl._fromJSON es lo mismo que usa Firebase para leer la sesión
+    // guardada en el celular (mismo formato que la copia).
+    const { UserImpl } = require('@firebase/auth/internal');
+    const { updateCurrentUser } = require('firebase/auth');
+    await updateCurrentUser(auth, UserImpl._fromJSON(auth, usuario));
+    await AsyncStorage.setItem(CLAVE_RESPALDO, JSON.stringify(usuario)).catch(() => {});
+    await AsyncStorage.setItem(CLAVE_MOTIVO, JSON.stringify({
+      en: Date.now(), venceLocal: sts.expirationTime ?? null, recuperada: true, enSegundoPlano: true,
+    })).catch(() => {});
+    return auth.currentUser;
+  } catch {
+    return null;
+  }
+}
+
 // El último motivo anotado (y se borra): lo sube actividadService.
 export async function tomarMotivoSesionPerdida() {
   try {

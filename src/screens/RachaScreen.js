@@ -16,6 +16,7 @@ import { useTheme } from '../context/ThemeContext';
 import useUserProfile from '../hooks/useUserProfile';
 import useAuth from '../hooks/useAuth';
 import { useStepContext } from '../context/StepContext';
+import { rachaVisible } from '../utils/rachaVisible';
 import { spacing, radius } from '../theme';
 import { fetchWeeklyStepHistory } from '../services/userService';
 import { calcCalories, computeAge, localDateString } from '../services/stepService';
@@ -155,8 +156,8 @@ export default function RachaScreen({ navigation }) {
   }, []);
 
   // ── Derived values ────────────────────────────────────────────────────────
-  const streakDays    = profile?.racha      ?? 0;
-  const bestStreak    = profile?.mejorRacha ?? streakDays;
+  // Con el día de hoy contado apenas se llega a la meta (ver rachaVisible).
+  const { racha: streakDays, mejor: bestStreak } = rachaVisible(profile, steps >= goal);
   const nextMilestone = streakDays < 7 ? 7 : streakDays < 14 ? 14 : 30;
   const daysLeft      = nextMilestone - streakDays;
   const ringProgress  = Math.min(streakDays / nextMilestone, 1);

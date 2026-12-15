@@ -16,6 +16,10 @@
         ]
       },
       {
+        "source": "/ejercicios/**",
+        "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }]
+      },
+      {
         "source": "/index.html",
         "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
       }

@@ -3,7 +3,8 @@
 // Antes, cada vez que se entraba se bajaba el perfil de TODOS los usuarios con
 // la foto adentro (texto base64: varios MB) más sus datos privados, y recién
 // ahí se mostraba la lista. Ahora:
-//   - se precarga de fondo cuando el entrenador abre la app (Inicio);
+//   - se lee al entrar a Mis clientes (o Actividad), no al abrir la app: la
+//     precarga en Inicio gastaba ~130 lecturas por apertura;
 //   - en memoria queda la lista completa (con fotos) durante la sesión;
 //   - en el celular se guarda la lista sin fotos, para mostrarla al instante
 //     también la primera vez del día (las fotos aparecen al terminar de cargar);
@@ -14,7 +15,8 @@ import { db } from '../firebase';
 import { juntarPerfil, leerPrivadoDeTodos } from './perfilPrivadoService';
 
 const CLAVE = 'misClientes_v1';
-const FRESCO_MS = 60 * 1000;
+// Dentro de la misma sesión, volver a entrar antes de 10 min no relee.
+const FRESCO_MS = 10 * 60 * 1000;
 let enMemoria = null;   // { en, lista }
 let enCurso = null;
 

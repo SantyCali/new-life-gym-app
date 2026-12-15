@@ -37,17 +37,17 @@ import { subscribeToAnnouncement } from '../services/announcementService';
 import { MUSCLE_GROUPS } from '../constants/exercises';
 import { useStepContext } from '../context/StepContext';
 import { calcCalories, calcGymCalories, computeAge, localDateString } from '../services/stepService';
-import { fetchWeeklyStepHistory } from '../services/userService';
+import { fetchWeeklyStepDays } from '../services/userService';
 import useGymCheckins from '../hooks/useGymCheckins';
 import useAccesoGym, { esSoloPodometro } from '../hooks/useAccesoGym';
 import { XP_GYM_VISIT } from '../services/gamificationService';
+import { rachaVisible } from '../utils/rachaVisible';
 import EnSalaCard from '../components/ui/EnSalaCard';
 import Zapatilla from '../components/ui/Zapatilla';
 import AvisoPermisoPasos from '../components/ui/AvisoPermisoPasos';
 import AvisoBateria from '../components/ui/AvisoBateria';
 import PuntoReloj from '../components/ui/PuntoReloj';
 import useRelojConectado from '../hooks/useRelojConectado';
-import { precargarClientes } from '../services/clientesService';
 import { useGymEvents } from '../context/GymEventsContext';
 
 const DAY_ABBR = ['DOM', 'LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB'];
@@ -62,12 +62,9 @@ export default function HomeScreen({ navigation }) {
   const { theme: { colors, isDark } } = useTheme();
   const styles = useMemo(() => makeStyles(colors, isDark), [colors, isDark]);
   const { user, isTrainer } = useAuth();
-  // Entrenadores: "Mis clientes" se precarga de fondo para que abra al toque.
-  useEffect(() => {
-    if (!isTrainer) return;
-    const t = setTimeout(precargarClientes, 1500);
-    return () => clearTimeout(t);
-  }, [isTrainer]);
+  // (Antes "Mis clientes" se precargaba acá, en cada apertura de la app de un
+  // entrenador: ~130 lecturas cada vez, aunque no entrara. Ahora se lee al
+  // entrar a Mis clientes, mostrando mientras tanto lo guardado.)
   const { profile } = useUserProfile();
   const { steps: realSteps, totalCalories: realCalories, hcStatus, installHealthConnect, connectHealthConnect, loading: stepsLoading, goal, setGoal: guardarMeta } = useStepContext();
   const { activeCount: gymCount, ingresosHoy: gymIngresosHoy } = useGymCheckins();
@@ -141,8 +138,8 @@ export default function HomeScreen({ navigation }) {
   }, [guardarMeta]);
 
   const firstName    = profile?.nombre    ?? 'Atleta';
-  const streakDays   = profile?.racha     ?? 0;
-  const mejorRacha   = profile?.mejorRacha ?? streakDays;
+  // Con el día de hoy contado apenas se llega a la meta (ver rachaVisible).
+  const { racha: streakDays, mejor: mejorRacha } = rachaVisible(profile, !stepsLoading && realSteps >= goal);
   const nivelJuego   = profile?.nivelJuego ?? 1;
   const nextMilestone = streakDays < 7 ? 7 : streakDays < 14 ? 14 : 30;
   const streakBadge   =
@@ -156,10 +153,13 @@ export default function HomeScreen({ navigation }) {
   // ── Day navigation ───────────────────────────────────────────────────────
   const [dayOffset, setDayOffset]   = useState(0); // 0=hoy, -1=ayer, …, -6
   const [historyMap, setHistoryMap] = useState({});
+  const [metasMap, setMetasMap]     = useState({}); // días anteriores con la meta cumplida
 
   useFocusEffect(useCallback(() => {
     if (!user?.uid) return;
-    fetchWeeklyStepHistory(user.uid).then(setHistoryMap).catch(() => {});
+    fetchWeeklyStepDays(user.uid)
+      .then(({ pasos, metas }) => { setHistoryMap(pasos); setMetasMap(metas); })
+      .catch(() => {});
   }, [user?.uid]));
 
   const getOffsetDate = (offset) => {
@@ -201,28 +201,62 @@ export default function HomeScreen({ navigation }) {
   // ── Swipe animation (RNGH — runs on UI thread, no ScrollView conflict) ──
   const translateX      = useSharedValue(0);
   const dayOffsetShared = useSharedValue(0);
-  useEffect(() => { dayOffsetShared.value = dayOffset; }, [dayOffset]);
+
+  // Cambio de día con las flechas (o deslizando): el anillo sale para un lado
+  // y entra por el otro con el día nuevo.
+  //  - Antes el día nuevo llegaba recién después de que el anillo empezaba a
+  //    entrar: entraba mostrando el día de antes y ahí cambiaba (parecía que
+  //    pasaba un día más). Ahora espera del otro lado, invisible, hasta que el
+  //    día nuevo está en pantalla (efecto de abajo) y recién ahí entra.
+  //  - Dos toques rápidos: el segundo todavía veía el día de antes y arrancaba
+  //    otra salida encima de la primera. Ahora el destino se anota al toque y,
+  //    mientras el anillo está saliendo, los toques solo corren el destino.
+  const saliendo = useSharedValue(false);
+  const dayOffsetRef = useRef(0);
+  useEffect(() => {
+    dayOffsetRef.current = dayOffset;
+    if (!saliendo.value) { dayOffsetShared.value = dayOffset; return; }
+    // Si mientras esperaba tocó otra vez, primero va a ese día.
+    if (dayOffsetShared.value !== dayOffset) { setDayOffset(dayOffsetShared.value); return; }
+    translateX.value = withSpring(0, { damping: 35, stiffness: 400 });
+    saliendo.value = false;
+  }, [dayOffset]);
+
+  const terminarSalida = useCallback((destino) => {
+    if (destino === dayOffsetRef.current) {
+      // Volvió al mismo día (ida y vuelta rápida): entra sin esperar nada.
+      dayOffsetShared.value = destino;
+      translateX.value = withSpring(0, { damping: 35, stiffness: 400 });
+      saliendo.value = false;
+      return;
+    }
+    setDayOffset(destino);
+    setReplayKey(k => k + 1);
+  }, [translateX, dayOffsetShared, saliendo]);
 
   const doNavigate = useCallback((dir) => {
     const cur  = dayOffsetShared.value;
     const next = Math.max(-6, Math.min(0, cur + dir));
     if (next === cur) {
-      translateX.value = withSpring(0, { damping: 35, stiffness: 400 });
+      if (!saliendo.value) translateX.value = withSpring(0, { damping: 35, stiffness: 400 });
       return;
     }
+    dayOffsetShared.value = next;
+    if (saliendo.value) return;
+    saliendo.value = true;
     const exitSide = dir < 0 ? 150 : -150;
-    translateX.value = withTiming(exitSide, { duration: 150 }, () => {
+    translateX.value = withTiming(exitSide, { duration: 150 }, (terminada) => {
       'worklet';
-      runOnJS(setDayOffset)(next);
-      runOnJS(setReplayKey)(k => k + 1);
-      translateX.value = -exitSide;
-      translateX.value = withSpring(0, { damping: 35, stiffness: 400 });
+      if (!terminada) return;
+      translateX.value = -exitSide; // del otro lado, invisible
+      runOnJS(terminarSalida)(dayOffsetShared.value);
     });
-  }, [translateX, dayOffsetShared]);
+  }, [translateX, dayOffsetShared, saliendo, terminarSalida]);
 
   const ringContentStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.value }],
-    opacity: interpolate(Math.abs(translateX.value), [0, 100], [1, 0.25], Extrapolation.CLAMP),
+    // Del todo invisible al llegar al costado (150): ahí espera el día nuevo.
+    opacity: interpolate(Math.abs(translateX.value), [0, 100, 145], [1, 0.25, 0], Extrapolation.CLAMP),
   }));
 
   const panGesture = useMemo(() => Gesture.Pan()
@@ -267,7 +301,12 @@ export default function HomeScreen({ navigation }) {
   const [barrido, setBarrido] = useState(0); // >0 mientras el dorado sigue a la luz
   // Mientras la luz del festejo da la vuelta, el oro vivo espera: arranca al cerrarla.
   const [oroEnEspera, setOroEnEspera] = useState(false);
-  const oroVisible = metaCumplidaHoy && metaYaFestejada && !barriendoOro;
+  // Días anteriores: dorado si ese día se cumplió la meta (la marca de la racha,
+  // o si los pasos llegan a la meta de ahora). Sin festejo: ya quedó dorado.
+  const metaCumplidaEseDia = dayOffset < 0 && (
+    metasMap[localDateString(getOffsetDate(dayOffset))] === true || displaySteps >= goal
+  );
+  const oroVisible = (metaCumplidaHoy && metaYaFestejada && !barriendoOro) || metaCumplidaEseDia;
   const saltoNumero = useSharedValue(1);
 
   const ultimoLlenadoRef = useRef(0);
@@ -491,7 +530,7 @@ export default function HomeScreen({ navigation }) {
                   replayKey={replayKey}
                   radius={RING_RADIUS}
                   strokeWidth={RING_STROKE}
-                  color={isHistoryMode ? colors.primary + 'AA' : oroVisible ? ORO.medio : colors.primary}
+                  color={oroVisible ? ORO.medio : isHistoryMode ? colors.primary + 'AA' : colors.primary}
                   gradiente={oroVisible ? DEGRADE_ORO : undefined}
                   trackColor={isDark ? colors.surfaceContainerLow : colors.primary + '1F'}
                 >

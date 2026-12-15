@@ -13,6 +13,7 @@ import { leerPrivado } from './perfilPrivadoService';
 import { XP_GYM_VISIT } from './gamificationService';
 import { awardXPAndCoins } from './gamificationService';
 import { xpPorPasos } from './stepRewardsService';
+import { ingresosDelDniDesde } from './visitasGymService';
 import { guardarMisTrofeos, guardarCopasDelPodio } from './trofeosService';
 
 const DURACION_DIAS = 14;
@@ -340,9 +341,10 @@ async function puntosDelTorneo(uid, desde, hasta, gymDni) {
   const dni = String(gymDni ?? '').trim();
   const [pasos, visitas, minutos, ingresos] = await Promise.all([
     getDocs(query(collection(db, 'users', uid, 'stepsHistory'), where('date', '>=', desde), where('date', '<=', hasta))),
-    getDocs(collection(db, 'users', uid, 'visitasGym')),
+    // Solo las del torneo (antes se leían todas las visitas de su historia).
+    getDocs(query(collection(db, 'users', uid, 'visitasGym'), where('fecha', '>=', desde), where('fecha', '<=', hasta))),
     getDocs(query(collection(db, 'users', uid, 'gymHistory'), where('date', '>=', desde), where('date', '<=', hasta))),
-    dni ? getDocs(query(collection(db, 'ingresosActivos'), where('dni', '==', dni))) : Promise.resolve({ docs: [] }),
+    dni ? ingresosDelDniDesde(dni, desde) : Promise.resolve({ docs: [] }),
   ]);
   let xp = 0;
   const porDia = {};
@@ -391,6 +393,11 @@ async function puntosDelTorneo(uid, desde, hasta, gymDni) {
 const firmaDetalle = (lista) => (lista ?? [])
   .map((x) => `${x.fecha}:${x.pasos}:${x.xpPasos}:${x.xpGym}`).join('|');
 
+// Cuándo cierra el próximo torneo en curso del usuario (ms), guardado en el
+// celular: con la app cerrada, los torneos se revisan una vez por hora salvo
+// en las últimas horas antes de un cierre (ver backgroundStepsSync).
+export const CLAVE_PROXIMO_CIERRE = 'nlg_proximo_cierre_torneo';
+
 // Actualiza la foto del usuario en sus torneos en curso. Se llama al abrir la
 // app, cuando cambian sus puntos y desde la tarea en segundo plano.
 export async function actualizarMisTorneos(uid) {
@@ -408,6 +415,13 @@ export async function actualizarMisTorneos(uid) {
   const miNombre = `${userSnap.data().nombre ?? ''} ${userSnap.data().apellido ?? ''}`.trim();
   const { gymDni } = await leerPrivado(uid, userSnap.data()).catch(() => ({}));
   const ahora = Date.now();
+  const cierres = torneos.docs
+    .map((t) => t.data())
+    .filter((td) => !torneoCerrado(td, ahora))
+    .map((td) => td.fechaFin?.toMillis?.() ?? (td.fechaFin ? new Date(td.fechaFin).getTime() : null))
+    .filter((fin) => fin > ahora);
+  if (cierres.length) AsyncStorage.setItem(CLAVE_PROXIMO_CIERRE, String(Math.min(...cierres))).catch(() => {});
+  else AsyncStorage.removeItem(CLAVE_PROXIMO_CIERRE).catch(() => {});
   // Copas de los torneos que ya terminaron: quedan en su perfil aunque después
   // se borre el torneo (ver trofeosService).
   guardarMisTrofeos(uid, torneos.docs.map((t) => ({ id: t.id, ...t.data() }))).catch(() => {});

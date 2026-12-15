@@ -26,7 +26,11 @@ import { typography, spacing, radius } from '../theme';
 import { subscribeToClientRoutine } from '../services/routineService';
 import { MUSCLE_GROUPS, EXERCISE_BY_ID } from '../constants/exercises';
 import Svg, { Defs, RadialGradient, Stop, Rect } from 'react-native-svg';
-import { getExerciseImage, getExerciseGif } from '../constants/exerciseMedia';
+import { getExerciseImage, getExerciseGif, getExerciseVideo } from '../constants/exerciseMedia';
+import VideoTecnica from '../components/ui/VideoTecnica';
+import BotonVideo from '../components/ui/BotonVideo';
+import VentanaExpandible from '../components/ui/VentanaExpandible';
+import ZoomPellizco from '../components/ui/ZoomPellizco';
 import useUserProfile from '../hooks/useUserProfile';
 import useAccesoGym, { esSoloPodometro } from '../hooks/useAccesoGym';
 
@@ -51,18 +55,28 @@ function FondoAmbiente({ color, fuerte }) {
   );
 }
 
-export default function RutinaScreen({ navigation }) {
-  // Espacio al final para que la barra flotante no tape lo último.
-  const espacioBarra = useEspacioBarra();
+export default function RutinaScreen({ navigation, route }) {
+  // "Ver rutina" del entrenador (desde la ficha del alumno): la misma pantalla
+  // que ve el alumno, con sus videos y GIF, pero de solo lectura: no se marca
+  // nada ni se anotan series. Se ven los ✓ que el alumno marcó hoy.
+  const vista = route?.params?.cliente ?? null;
+  const insets = useSafeAreaInsets();
+  // Espacio al final para que la barra flotante no tape lo último. En "Ver
+  // rutina" no hay barra de pestañas (vista no cambia mientras la pantalla está
+  // abierta, así que el orden de los hooks es siempre el mismo).
+  const espacioBarra = vista ? insets.bottom + 24 : useEspacioBarra();
   const { theme: { colors, isDark } } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { user } = useAuth();
-  const { profile } = useUserProfile();
-  const insets = useSafeAreaInsets();
+  const { user: yo } = useAuth();
+  const { profile: miPerfil } = useUserProfile();
+  // De quién es la rutina que se muestra: el alumno (vista) o uno mismo.
+  const user = vista ? { uid: vista.uid, displayName: `${vista.nombre ?? ''} ${vista.apellido ?? ''}`.trim() } : yo;
+  const profile = vista ?? miPerfil;
   const fondo = <FondoAmbiente color={colors.primary} fuerte={isDark} />;
   // La rutina es para los socios con la cuota al día: si no, un cartel en vez
   // de la rutina (ver useAccesoGym).
-  const acceso = useAccesoGym();
+  const accesoPropio = useAccesoGym();
+  const acceso = vista ? { estado: 'ok' } : accesoPropio;
   const [reintentando, setReintentando] = useState(false);
 
   // El alumno se arma o edita su rutina (también la que le armó el entrenador)
@@ -75,6 +89,8 @@ export default function RutinaScreen({ navigation }) {
   const [routine, setRoutine]                   = useState(undefined);
   const [diaElegido, setDayId]                  = useState(null);
   const [selectedExercise, setSelectedExercise] = useState(null);
+  // Dónde estaba el botón "Ver Técnica"/"Ver video" que se tocó: la ventana sale de ahí.
+  const [origenTecnica, setOrigenTecnica] = useState(null);
   const [weightModalId, setWeightModalId]       = useState(null); // exercise slot id | null
   const [savedWeights, setSavedWeights]         = useState({});
 
@@ -106,7 +122,7 @@ export default function RutinaScreen({ navigation }) {
   }, [routine, diaElegido, profile?.gymRoutineDayIndex]);
 
   useEffect(() => {
-    if (!user?.uid) return;
+    if (!user?.uid || vista) return;
     AsyncStorage.getItem(`userWeights_${user.uid}`).then(v => {
       if (v) setSavedWeights(JSON.parse(v));
     });
@@ -145,7 +161,7 @@ export default function RutinaScreen({ navigation }) {
     () => (seriesGuardadas.fecha === hoy ? seriesGuardadas.ejercicios : {}),
     [seriesGuardadas, hoy],
   );
-  const claveSeries = user?.uid ? `seriesHoy_${user.uid}` : null;
+  const claveSeries = user?.uid && !vista ? `seriesHoy_${user.uid}` : null;
   useEffect(() => {
     if (!claveSeries) return;
     AsyncStorage.getItem(claveSeries).then((v) => {
@@ -283,13 +299,19 @@ export default function RutinaScreen({ navigation }) {
       <PantallaSegura style={styles.container}>
         {fondo}
         <Animated.View style={[styles.header, headerFadeStyle]}>
-          <Text style={styles.headerTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>Mi Rutina</Text>
+          {vista && (
+            <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={10} style={styles.volverBtn} accessibilityLabel="Volver">
+              <Ionicons name="chevron-back" size={26} color={colors.text} />
+            </TouchableOpacity>
+          )}
+          <Text style={[styles.headerTitle, { flex: 1 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{vista ? 'Rutina del alumno' : 'Mi Rutina'}</Text>
         </Animated.View>
         <View style={styles.emptyWrap}>
           <View style={[styles.emptyIconWrap, { backgroundColor: colors.primaryDim12 }]}>
             <Ionicons name="barbell-outline" size={44} color={colors.primary} />
           </View>
-          <Text style={styles.emptyTitle}>Todavía no tenés rutina</Text>
+          <Text style={styles.emptyTitle}>{vista ? 'Este alumno no tiene rutina' : 'Todavía no tenés rutina'}</Text>
+          {!vista && <>
           <Text style={styles.emptySub}>
             Armate la tuya o pedísela a tu entrenador.{'\n'}
             Tu entrenador también la va a poder ver.
@@ -310,6 +332,7 @@ export default function RutinaScreen({ navigation }) {
             <Ionicons name="albums-outline" size={17} color={colors.primary} />
             <Text style={[styles.armarBtnText, { color: colors.primary }]}>Elegir una rutina del gym</Text>
           </TouchableOpacity>
+          </>}
         </View>
       </PantallaSegura>
       </Animated.View>
@@ -323,14 +346,23 @@ export default function RutinaScreen({ navigation }) {
 
       {/* ── Header ─────────────────────────────────────────────────────────── */}
       <Animated.View style={[styles.header, headerFadeStyle]}>
+        {vista && (
+          <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={10} style={styles.volverBtn} accessibilityLabel="Volver">
+            <Ionicons name="chevron-back" size={26} color={colors.text} />
+          </TouchableOpacity>
+        )}
         <View style={styles.headerLeft}>
-          <Text style={styles.headerTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>Mi Rutina</Text>
+          <Text style={styles.headerTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+            {vista ? (vista.nombre ? `Rutina de ${vista.nombre}` : 'Rutina del alumno') : 'Mi Rutina'}
+          </Text>
           <Text style={styles.headerSub} numberOfLines={1}>
-            {routine.creadaPor === 'alumno' ? 'Armada por vos' : (routine.nombre ?? 'Entrenamiento')}
+            {vista
+              ? (routine.creadaPor === 'alumno' ? 'Armada por el alumno · solo para ver' : `${routine.nombre ?? 'Entrenamiento'} · solo para ver`)
+              : (routine.creadaPor === 'alumno' ? 'Armada por vos' : (routine.nombre ?? 'Entrenamiento'))}
           </Text>
         </View>
         {/* Rutinas armadas por los entrenadores (para cambiar la actual) */}
-        <TouchableOpacity
+        {!vista && <TouchableOpacity
           style={[styles.rutinasGymBtn, { borderColor: colors.primary + '55', backgroundColor: colors.primaryDim12 }]}
           onPress={() => navigation.navigate('Plantillas', { modo: 'elegir' })}
           activeOpacity={0.8}
@@ -341,8 +373,8 @@ export default function RutinaScreen({ navigation }) {
             <Ionicons name="barbell" size={14} color={colors.textOnPrimary} />
           </View>
           <Text style={[styles.rutinasGymText, { color: colors.primary }]}>Rutinas</Text>
-        </TouchableOpacity>
-        {(
+        </TouchableOpacity>}
+        {!vista && (
           <TouchableOpacity
             style={[styles.editarBtn, { shadowColor: colors.primary }]}
             onPress={() => abrirEditor(routine)}
@@ -467,10 +499,10 @@ export default function RutinaScreen({ navigation }) {
                 savedWeight={savedWeights[ex.id]}
                 seriesHechas={(seriesHoy[ex.id] ?? []).length}
                 hecho={!!hechos[ex.id]}
-                onToggleHecho={() => cambiarHecho(ex.id, !hechos[ex.id])}
+                onToggleHecho={vista ? undefined : () => cambiarHecho(ex.id, !hechos[ex.id])}
                 juntoAbajo={sigueJunto}
-                onPress={() => setSelectedExercise(ex)}
-                onWeightPress={() => setWeightModalId(ex.id)}
+                onPress={(origen) => { setOrigenTecnica(origen); setSelectedExercise(ex); }}
+                onWeightPress={vista ? undefined : () => setWeightModalId(ex.id)}
               />
               {sigueJunto && (
                 <View style={styles.ssConector}>
@@ -490,6 +522,7 @@ export default function RutinaScreen({ navigation }) {
           groupMeta={selectedGroupMeta}
           onClose={() => setSelectedExercise(null)}
           colors={colors}
+          origen={origenTecnica}
         />
       )}
 
@@ -551,6 +584,13 @@ function ExerciseCard({ exercise, groupMeta, index, colors, styles, savedWeight,
 
   const maquina = EXERCISE_BY_ID[exercise.exerciseId]?.maquina;
   const conMaquina = maquina && maquina !== 'Ninguna';
+
+  const botonRef = useRef(null);
+  const abrirTecnica = () => {
+    const nodo = botonRef.current;
+    if (!nodo?.measureInWindow) { onPress?.(null); return; }
+    nodo.measureInWindow((x, y, w, h) => onPress?.(w > 0 ? { x, y, w, h } : null));
+  };
 
   // Tocar la tarjeta abre el registro de series/peso (como antes);
   // solo "Ver Técnica" abre el video.
@@ -654,19 +694,28 @@ function ExerciseCard({ exercise, groupMeta, index, colors, styles, savedWeight,
             ? { backgroundColor: VERDE_HECHO, borderColor: VERDE_HECHO }
             : { backgroundColor: colors.surfaceContainerHigh, borderColor: colors.border }]}
           onPress={onToggleHecho}
+          disabled={!onToggleHecho}
           activeOpacity={0.82}
         >
           <Ionicons name={hecho ? 'checkmark-circle' : 'checkmark-circle-outline'} size={17} color={hecho ? '#000' : colors.textSecondary} />
           <Text style={[styles.cardVideoBtnText, { color: hecho ? '#000' : colors.textSecondary }]}>{hecho ? 'Hecho' : 'Listo'}</Text>
         </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.exTecnica, { flex: 1, backgroundColor: colors.primary + '1A', borderColor: colors.primary + '40' }]}
-          onPress={onPress}
-          activeOpacity={0.82}
-        >
-          <Ionicons name="body-outline" size={16} color={colors.primary} />
-          <Text style={[styles.cardVideoBtnText, { color: colors.primary }]}>Ver Técnica</Text>
-        </TouchableOpacity>
+        {/* Con video: botón animado con camarita. Sin video: el de siempre (GIF).
+            Se mide dónde está el botón para que la ventana salga de ahí. */}
+        <View ref={botonRef} collapsable={false} style={{ flex: 1 }}>
+          {getExerciseVideo(exercise) ? (
+            <BotonVideo onPress={abrirTecnica} color={colors.primary} style={{ flex: 1 }} />
+          ) : (
+            <TouchableOpacity
+              style={[styles.exTecnica, { flex: 1, backgroundColor: colors.primary + '1A', borderColor: colors.primary + '40' }]}
+              onPress={abrirTecnica}
+              activeOpacity={0.82}
+            >
+              <Ionicons name="body-outline" size={16} color={colors.primary} />
+              <Text style={[styles.cardVideoBtnText, { color: colors.primary }]}>Ver Técnica</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
     </Animated.View>
     </TouchableOpacity>
@@ -1092,108 +1141,88 @@ const slSt = StyleSheet.create({
 });
 
 // ── ExerciseVideoModal ────────────────────────────────────────────────────────
-function ExerciseVideoModal({ exercise, groupMeta, onClose, colors }) {
-  const slideAnim = useSharedValue(500);
-  const fadeAnim  = useSharedValue(0);
-  const insets    = useSafeAreaInsets();
+function ExerciseVideoModal({ exercise, groupMeta, onClose, colors, origen }) {
+  // Si el ejercicio tiene video de técnica, se abre ese (ventana con la app atrás);
+  // si no, o si el video no carga, el GIF de siempre.
+  const video = getExerciseVideo(exercise);
+  const [videoFallo, setVideoFallo] = useState(false);
+  if (video && !videoFallo) {
+    return <VideoTecnica uri={video} titulo={exercise.nombre} onClose={onClose} onError={() => setVideoFallo(true)} origen={origen} colorBoton={colors.primary} />;
+  }
+  return <ExerciseGifModal exercise={exercise} groupMeta={groupMeta} onClose={onClose} colors={colors} origen={videoFallo ? null : origen} colorBoton={colors.primary + '33'} />;
+}
 
-  const backdropStyle = useAnimatedStyle(() => ({ opacity: fadeAnim.value }));
-  const sheetStyle    = useAnimatedStyle(() => ({ transform: [{ translateY: slideAnim.value }] }));
-
-  useEffect(() => {
-    slideAnim.value = withTiming(0, { duration: 320, easing: Easing.out(Easing.cubic) });
-    fadeAnim.value  = withTiming(1, { duration: 260 });
-  }, []);
-
-  const dismiss = useCallback(() => {
-    slideAnim.value = withTiming(500, { duration: 240, easing: Easing.in(Easing.cubic) });
-    fadeAnim.value  = withTiming(0, { duration: 240 }, (finished) => {
-      if (finished) runOnJS(onClose)();
-    });
-  }, [onClose]);
+// Ventana del GIF ("Ver Técnica" sin video): centrada, casi del ancho de la
+// pantalla y con el GIF grande, con la app atrás oscurecida. Sale del botón
+// expandiéndose (VentanaExpandible). Tocar afuera o la X la cierra.
+function ExerciseGifModal({ exercise, groupMeta, onClose, colors, origen, colorBoton }) {
+  const anchoVentana = Math.min(Dimensions.get('window').width * 0.92, 480);
 
   return (
-    <Modal transparent visible animationType="none" onRequestClose={dismiss} statusBarTranslucent navigationBarTranslucent>
-      <Animated.View style={[vmSt.backdrop, backdropStyle]}>
-        <Pressable style={StyleSheet.absoluteFillObject} onPress={dismiss} />
-        <Animated.View
-          style={[
-            vmSt.sheet,
-            { backgroundColor: colors.surfaceContainer, paddingBottom: insets.bottom + 20 },
-            sheetStyle,
-          ]}
-        >
-          <Pressable onPress={() => {}}>
-            {/* Handle */}
-            <View style={vmSt.handle}>
-              <View style={[vmSt.handleBar, { backgroundColor: colors.borderLight }]} />
-            </View>
-
-            {/* Photo / GIF */}
-            <View style={vmSt.imageWrap}>
+    <VentanaExpandible
+      origen={origen}
+      ancho={anchoVentana}
+      colorBoton={colorBoton}
+      fondoVentana={colors.surfaceContainer}
+      radio={26}
+      onCerrada={onClose}
+    >
+      {(cerrar) => (
+        <View style={{ backgroundColor: colors.surfaceContainer }}>
+          {/* GIF grande, cuadrado, sobre blanco (los GIF tienen fondo blanco) */}
+          <View style={[vmSt.imageWrap, { height: anchoVentana }]}>
+            {/* Zoom con dos dedos, como una foto de Instagram */}
+            <ZoomPellizco style={StyleSheet.absoluteFill}>
               <Image
                 source={{ uri: getExerciseGif(exercise) || getExerciseImage(exercise) }}
                 style={vmSt.vmImage}
                 resizeMode="contain"
               />
-              <View style={vmSt.imageFade} pointerEvents="none" />
-              {groupMeta && (
-                <View style={[vmSt.groupBadge, { backgroundColor: colors.primary }]}>
-                  <Ionicons name={groupMeta.icon} size={11} color={colors.textInverse} />
-                  <Text style={[vmSt.groupBadgeText, { color: colors.textInverse }]}>
-                    {groupMeta.label}
-                  </Text>
-                </View>
-              )}
-              <TouchableOpacity style={vmSt.closeBtn} onPress={dismiss} hitSlop={12}>
-                <Ionicons name="close-circle" size={28} color="rgba(255,255,255,0.9)" />
-              </TouchableOpacity>
-            </View>
+            </ZoomPellizco>
+            {groupMeta && (
+              <View style={[vmSt.groupBadge, { backgroundColor: colors.primary }]}>
+                <Ionicons name={groupMeta.icon} size={11} color={colors.textInverse} />
+                <Text style={[vmSt.groupBadgeText, { color: colors.textInverse }]}>
+                  {groupMeta.label}
+                </Text>
+              </View>
+            )}
+            <TouchableOpacity style={vmSt.closeBtn} onPress={cerrar} hitSlop={12}>
+              <Ionicons name="close" size={20} color="#fff" />
+            </TouchableOpacity>
+          </View>
 
-            {/* Info + action */}
-            <View style={vmSt.body}>
-              <Text style={[vmSt.exerciseName, { color: colors.text }]} numberOfLines={2}>
-                {exercise.nombre}
-              </Text>
-              <Text style={[vmSt.exerciseMeta, { color: colors.textSecondary }]}>
-                {exercise.series} series · {exercise.repeticiones} reps
-                {exercise.carga ? ` · ${exercise.carga} kg` : ''}
-                {exercise.observaciones ? `  —  ${exercise.observaciones}` : ''}
-              </Text>
-
-            </View>
-          </Pressable>
-        </Animated.View>
-      </Animated.View>
-    </Modal>
+          {/* Nombre y datos */}
+          <View style={vmSt.body}>
+            <Text style={[vmSt.exerciseName, { color: colors.text }]} numberOfLines={2}>
+              {exercise.nombre}
+            </Text>
+            <Text style={[vmSt.exerciseMeta, { color: colors.textSecondary }]}>
+              {exercise.series} series · {exercise.repeticiones} reps
+              {exercise.carga ? ` · ${exercise.carga} kg` : ''}
+              {exercise.observaciones ? `  —  ${exercise.observaciones}` : ''}
+            </Text>
+          </View>
+        </View>
+      )}
+    </VentanaExpandible>
   );
 }
 
 const vmSt = StyleSheet.create({
-  backdrop: {
-    flex: 1, backgroundColor: 'rgba(0,0,0,0.68)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    borderTopLeftRadius: 28, borderTopRightRadius: 28,
-    overflow: 'hidden',
-  },
-  handle: { paddingTop: 12, paddingBottom: 6, alignItems: 'center' },
-  handleBar: { width: 38, height: 4, borderRadius: 2 },
-  imageWrap: { height: 210, backgroundColor: '#fff', overflow: 'hidden' },
+  imageWrap: { backgroundColor: '#fff', overflow: 'hidden' },
   vmImage:   { width: '100%', height: '100%' },
-  imageFade: {
-    position: 'absolute', bottom: 0, left: 0, right: 0, height: 80,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-  },
   groupBadge: {
-    position: 'absolute', bottom: 14, left: 16,
+    position: 'absolute', top: 14, left: 14,
     flexDirection: 'row', alignItems: 'center', gap: 5,
     paddingHorizontal: 10, paddingVertical: 5, borderRadius: 99,
   },
   groupBadgeText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.3 },
-  closeBtn: { position: 'absolute', top: 12, right: 12 },
-  body: { padding: 20, gap: 14 },
+  closeBtn: {
+    position: 'absolute', top: 12, right: 12, width: 34, height: 34, borderRadius: 17,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.45)',
+  },
+  body: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 20, gap: 14 },
   exerciseName: { fontSize: 22, fontWeight: '900', letterSpacing: -0.4 },
   exerciseMeta: { fontSize: 13, fontWeight: '600', lineHeight: 18, marginTop: -4 },
 });
@@ -1210,6 +1239,7 @@ function makeStyles(colors) {
       paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: 10,
     },
     headerLeft:  { flex: 1 },
+    volverBtn:   { marginLeft: -8, marginRight: 4, padding: 2 },
     headerTitle: { fontSize: 26, fontWeight: '900', color: colors.text, letterSpacing: -0.7 },
     headerSub:   { fontSize: typography.sizes.xs, color: colors.primary, fontWeight: '700', letterSpacing: 0.2, marginTop: 1 },
     avatar: {

@@ -8,6 +8,9 @@ export const MUSCLE_GROUPS = [
   { id: 'core',     label: 'Core',     icon: 'ellipse-outline'       },
   { id: 'gluteos',  label: 'Glúteos',  icon: 'heart-outline'         },
   { id: 'cardio',   label: 'Cardio',   icon: 'speedometer-outline'   },
+  // Agregados el 10/12/2026 (GIFs de los paquetes de calistenia y funcional).
+  { id: 'calistenia', label: 'Calistenia', icon: 'accessibility-outline' },
+  { id: 'funcional',  label: 'Funcional',  icon: 'flame-outline'         },
 ];
 
 export const EXERCISES = [
@@ -128,7 +131,73 @@ export const EXERCISES = [
   { id: 'cardio_06', nombre: 'HIIT',                        grupoMuscular: 'cardio',  maquina: 'Ninguna',     tipo: 'cardio'   },
   { id: 'cardio_07', nombre: 'Salto a la cuerda',           grupoMuscular: 'cardio',  maquina: 'Cuerda',      tipo: 'cardio'   },
   { id: 'cardio_08', nombre: 'Caminata inclinada',          grupoMuscular: 'cardio',  maquina: 'Cinta',       tipo: 'cardio'   },
+
+  // ── CALISTENIA (peso corporal) ───────────────────────────
+  { id: 'calistenia_01', nombre: 'Flexiones diamante',            grupoMuscular: 'calistenia', maquina: 'Ninguna',        tipo: 'fuerza' },
+  { id: 'calistenia_02', nombre: 'Flexiones con rodillas apoyadas',  grupoMuscular: 'calistenia', maquina: 'Ninguna',        tipo: 'fuerza' },
+  { id: 'calistenia_03', nombre: 'Flexiones inclinadas',          grupoMuscular: 'calistenia', maquina: 'Banco',          tipo: 'fuerza' },
+  { id: 'calistenia_04', nombre: 'Flexiones en pared',            grupoMuscular: 'calistenia', maquina: 'Ninguna',        tipo: 'fuerza' },
+  { id: 'calistenia_05', nombre: 'Flexiones con aplauso',         grupoMuscular: 'calistenia', maquina: 'Ninguna',        tipo: 'fuerza' },
+  { id: 'calistenia_06', nombre: 'Flexiones hindúes',             grupoMuscular: 'calistenia', maquina: 'Ninguna',        tipo: 'fuerza' },
+  { id: 'calistenia_07', nombre: 'Flexiones con toque de hombro',  grupoMuscular: 'calistenia', maquina: 'Ninguna',        tipo: 'fuerza' },
+  { id: 'calistenia_08', nombre: 'Flexiones pica',                grupoMuscular: 'calistenia', maquina: 'Ninguna',        tipo: 'fuerza' },
+  { id: 'calistenia_09', nombre: 'Flexiones en parada de manos',  grupoMuscular: 'calistenia', maquina: 'Pared',          tipo: 'fuerza' },
+  { id: 'calistenia_10', nombre: 'Flexión a un brazo',            grupoMuscular: 'calistenia', maquina: 'Ninguna',        tipo: 'fuerza' },
+  { id: 'calistenia_11', nombre: 'Fondos en banco',               grupoMuscular: 'calistenia', maquina: 'Banco',          tipo: 'fuerza' },
+  { id: 'calistenia_12', nombre: 'Fondos coreanos',               grupoMuscular: 'calistenia', maquina: 'Paralelas',      tipo: 'fuerza' },
+  { id: 'calistenia_13', nombre: 'Dominadas supinas',             grupoMuscular: 'calistenia', maquina: 'Barra fija',     tipo: 'fuerza' },
+  { id: 'calistenia_14', nombre: 'Dominadas agarre neutro',       grupoMuscular: 'calistenia', maquina: 'Barra fija',     tipo: 'fuerza' },
+  { id: 'calistenia_15', nombre: 'Dominadas agarre cerrado',      grupoMuscular: 'calistenia', maquina: 'Barra fija',     tipo: 'fuerza' },
+  { id: 'calistenia_16', nombre: 'Dominadas asistidas con banda',  grupoMuscular: 'calistenia', maquina: 'Barra fija',     tipo: 'fuerza' },
+  { id: 'calistenia_17', nombre: 'Dominadas escapulares',         grupoMuscular: 'calistenia', maquina: 'Barra fija',     tipo: 'fuerza' },
+  { id: 'calistenia_18', nombre: 'Dominadas con peso',            grupoMuscular: 'calistenia', maquina: 'Barra fija',     tipo: 'fuerza' },
+  { id: 'calistenia_19', nombre: 'Dominadas con L-sit',           grupoMuscular: 'calistenia', maquina: 'Barra fija',     tipo: 'fuerza' },
+  { id: 'calistenia_20', nombre: 'Remo invertido',                grupoMuscular: 'calistenia', maquina: 'Argollas',       tipo: 'fuerza' },
+  { id: 'calistenia_21', nombre: 'Colgado en barra',              grupoMuscular: 'calistenia', maquina: 'Barra fija',     tipo: 'tiempo' },
+  { id: 'calistenia_22', nombre: 'Muscle up',                     grupoMuscular: 'calistenia', maquina: 'Barra fija',     tipo: 'fuerza' },
+  { id: 'calistenia_23', nombre: 'Sentadilla libre',              grupoMuscular: 'calistenia', maquina: 'Ninguna',        tipo: 'fuerza' },
+  { id: 'calistenia_24', nombre: 'Sentadilla con salto',          grupoMuscular: 'calistenia', maquina: 'Ninguna',        tipo: 'fuerza' },
+  { id: 'calistenia_25', nombre: 'Sentadilla búlgara sin peso',   grupoMuscular: 'calistenia', maquina: 'Banco',          tipo: 'fuerza' },
+  { id: 'calistenia_26', nombre: 'Sentadilla sumo sin peso',      grupoMuscular: 'calistenia', maquina: 'Ninguna',        tipo: 'fuerza' },
+  { id: 'calistenia_27', nombre: 'Sentadilla pistol',             grupoMuscular: 'calistenia', maquina: 'Ninguna',        tipo: 'fuerza' },
+  { id: 'calistenia_28', nombre: 'Sentadilla pistol asistida',    grupoMuscular: 'calistenia', maquina: 'Ninguna',        tipo: 'fuerza' },
+  { id: 'calistenia_29', nombre: 'Sentadilla skater',             grupoMuscular: 'calistenia', maquina: 'Ninguna',        tipo: 'fuerza' },
+  { id: 'calistenia_30', nombre: 'Sentadilla camarón',            grupoMuscular: 'calistenia', maquina: 'Ninguna',        tipo: 'fuerza' },
+  { id: 'calistenia_31', nombre: 'Sentadilla sissy',              grupoMuscular: 'calistenia', maquina: 'Ninguna',        tipo: 'fuerza' },
+  { id: 'calistenia_32', nombre: 'Estocadas',                     grupoMuscular: 'calistenia', maquina: 'Ninguna',        tipo: 'fuerza' },
+  { id: 'calistenia_33', nombre: 'Estocada en banco',             grupoMuscular: 'calistenia', maquina: 'Banco',          tipo: 'fuerza' },
+  { id: 'calistenia_34', nombre: 'Salto al cajón',                grupoMuscular: 'calistenia', maquina: 'Cajón',          tipo: 'fuerza' },
+  { id: 'calistenia_35', nombre: 'Gemelos de pie',                grupoMuscular: 'calistenia', maquina: 'Ninguna',        tipo: 'fuerza' },
+  { id: 'calistenia_36', nombre: 'Gemelos a una pierna',          grupoMuscular: 'calistenia', maquina: 'Ninguna',        tipo: 'fuerza' },
+  { id: 'calistenia_37', nombre: 'Puente a una pierna',           grupoMuscular: 'calistenia', maquina: 'Ninguna',        tipo: 'fuerza' },
+  { id: 'calistenia_38', nombre: 'Planche',                       grupoMuscular: 'calistenia', maquina: 'Ninguna',        tipo: 'tiempo' },
+  { id: 'calistenia_39', nombre: 'Front lever',                   grupoMuscular: 'calistenia', maquina: 'Barra fija',     tipo: 'tiempo' },
+  { id: 'calistenia_40', nombre: 'Back lever',                    grupoMuscular: 'calistenia', maquina: 'Barra fija',     tipo: 'tiempo' },
+  { id: 'calistenia_41', nombre: 'Bandera humana',                grupoMuscular: 'calistenia', maquina: 'Barra',          tipo: 'tiempo' },
+  { id: 'calistenia_42', nombre: 'Caminar en parada de manos',    grupoMuscular: 'calistenia', maquina: 'Ninguna',        tipo: 'tiempo' },
+
+  // ── FUNCIONAL / HIIT ─────────────────────────────────────
+  { id: 'funcional_01', nombre: 'Burpees',                       grupoMuscular: 'funcional', maquina: 'Ninguna',        tipo: 'cardio' },
+  { id: 'funcional_02', nombre: 'Escaladores',                   grupoMuscular: 'funcional', maquina: 'Ninguna',        tipo: 'cardio' },
+  { id: 'funcional_03', nombre: 'Polichinelos',                  grupoMuscular: 'funcional', maquina: 'Ninguna',        tipo: 'cardio' },
+  { id: 'funcional_04', nombre: 'Rodillas altas',                grupoMuscular: 'funcional', maquina: 'Ninguna',        tipo: 'cardio' },
+  { id: 'funcional_05', nombre: 'Sentadilla isométrica en pared',  grupoMuscular: 'funcional', maquina: 'Pared',          tipo: 'tiempo' },
+  { id: 'funcional_06', nombre: 'Superman',                      grupoMuscular: 'funcional', maquina: 'Ninguna',        tipo: 'fuerza' },
+  { id: 'funcional_07', nombre: 'Patinador',                     grupoMuscular: 'funcional', maquina: 'Ninguna',        tipo: 'cardio' },
+  { id: 'funcional_08', nombre: 'Paso del oso',                  grupoMuscular: 'funcional', maquina: 'Ninguna',        tipo: 'cardio' },
+  { id: 'funcional_09', nombre: 'Gusano',                        grupoMuscular: 'funcional', maquina: 'Ninguna',        tipo: 'fuerza' },
+  { id: 'funcional_10', nombre: 'Cuerdas de batalla',            grupoMuscular: 'funcional', maquina: 'Cuerdas',        tipo: 'cardio' },
+  { id: 'funcional_11', nombre: 'Wall ball',                     grupoMuscular: 'funcional', maquina: 'Balón medicinal',  tipo: 'fuerza' },
+  { id: 'funcional_12', nombre: 'Lanzamiento de balón medicinal',  grupoMuscular: 'funcional', maquina: 'Balón medicinal',  tipo: 'fuerza' },
+  { id: 'funcional_13', nombre: 'Boxeo de sombra',               grupoMuscular: 'funcional', maquina: 'Ninguna',        tipo: 'cardio' },
+  { id: 'funcional_14', nombre: 'Escalera de agilidad',          grupoMuscular: 'funcional', maquina: 'Escalera',       tipo: 'cardio' },
 ];
+
+// Grupos nuevos: muestran el cartel "¡Nuevo!" en el buscador de ejercicios (app
+// y panel web) hasta esta fecha, y después se va solo. Calistenia y Funcional
+// salieron el 10/12/2026: se anuncian 2 días (10 y 11/12).
+const GRUPOS_NUEVOS = { calistenia: '2026-12-12T00:00:00-03:00', funcional: '2026-12-12T00:00:00-03:00' };
+export const grupoEsNuevo = (id) => !!GRUPOS_NUEVOS[id] && Date.now() < new Date(GRUPOS_NUEVOS[id]).getTime();
 
 // Indexed by muscle group for fast lookups
 export const EXERCISES_BY_GROUP = EXERCISES.reduce((acc, ex) => {

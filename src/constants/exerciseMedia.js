@@ -1,11 +1,72 @@
-// Exercise media from hasaneyldrm/exercises-dataset (jsDelivr CDN)
-// Each entry: [datasetId, mediaId]
+// GIFs y videos de los ejercicios.
+//
+// Desde diciembre 2026 se usan los que compró el gym para la app: GIFs (fondo
+// blanco, músculo en rojo) y videos de técnica (fondo oscuro, muñeco 3D que
+// muestra lo que está bien y lo que está mal). Están en el hosting de Firebase
+// (la carpeta admin-web/public/ejercicios, que NO va a GitHub: el repo es
+// público y el material es pago). Se suben con el deploy del panel web.
+//  - gif/<id>.gif : el GIF del ejercicio (tarjeta y "Ver Técnica" sin video).
+//  - img/<id>.jpg : primer cuadro del GIF, chiquito, para las listas.
+//  - video/<id>.mp4 : el video de "Ver Técnica" (no todos tienen).
+// Para cambiar uno: reemplazar el archivo con el mismo nombre, subir VERSION
+// (si no, los celulares siguen con el de antes por una semana) y publicar.
+const MEDIA = 'https://new-life-app-f951c.web.app/ejercicios';
+const VERSION = 2;
+// Los videos tienen su propia versión: en la 3 se les sacó el logo del final.
+const VERSION_VIDEO = 3;
+
+// Ejercicios que tienen GIF nuevo.
+const CON_GIF = new Set([
+  'pecho_01', 'pecho_02', 'pecho_03', 'pecho_04', 'pecho_05', 'pecho_06',
+  'pecho_07', 'pecho_08', 'pecho_09', 'pecho_10', 'pecho_11', 'espalda_01',
+  'espalda_02', 'espalda_03', 'espalda_04', 'espalda_05', 'espalda_06', 'espalda_07',
+  'espalda_08', 'espalda_09', 'espalda_10', 'espalda_11', 'espalda_12', 'hombros_01',
+  'hombros_02', 'hombros_03', 'hombros_04', 'hombros_05', 'hombros_06', 'hombros_07',
+  'hombros_08', 'hombros_09', 'hombros_10', 'hombros_11', 'biceps_01', 'biceps_02',
+  'biceps_03', 'biceps_04', 'biceps_05', 'biceps_06', 'biceps_07', 'triceps_01',
+  'triceps_02', 'triceps_03', 'triceps_04', 'triceps_05', 'triceps_06', 'triceps_07',
+  'triceps_08', 'triceps_09', 'piernas_01', 'piernas_02', 'piernas_03', 'piernas_04',
+  'piernas_05', 'piernas_06', 'piernas_07', 'piernas_08', 'piernas_09', 'piernas_10',
+  'piernas_11', 'piernas_12', 'piernas_13', 'piernas_14', 'piernas_15', 'piernas_16',
+  'piernas_17', 'core_01', 'core_02', 'core_03', 'core_04', 'core_05',
+  'core_06', 'core_07', 'core_08', 'core_09', 'core_10', 'core_11',
+  'core_12', 'core_13', 'core_14', 'core_15', 'core_16', 'core_17',
+  'core_18', 'gluteos_01', 'gluteos_02', 'gluteos_03', 'gluteos_04', 'gluteos_05',
+  'gluteos_06', 'gluteos_07', 'cardio_01', 'cardio_02', 'cardio_06', 'cardio_07',
+  'cardio_08',
+  // Calistenia y funcional (10/12/2026).
+  'calistenia_01', 'calistenia_02', 'calistenia_03', 'calistenia_04', 'calistenia_05', 'calistenia_06',
+  'calistenia_07', 'calistenia_08', 'calistenia_09', 'calistenia_10', 'calistenia_11', 'calistenia_12',
+  'calistenia_13', 'calistenia_14', 'calistenia_15', 'calistenia_16', 'calistenia_17', 'calistenia_18',
+  'calistenia_19', 'calistenia_20', 'calistenia_21', 'calistenia_22', 'calistenia_23', 'calistenia_24',
+  'calistenia_25', 'calistenia_26', 'calistenia_27', 'calistenia_28', 'calistenia_29', 'calistenia_30',
+  'calistenia_31', 'calistenia_32', 'calistenia_33', 'calistenia_34', 'calistenia_35', 'calistenia_36',
+  'calistenia_37', 'calistenia_38', 'calistenia_39', 'calistenia_40', 'calistenia_41', 'calistenia_42',
+  'funcional_01', 'funcional_02', 'funcional_03', 'funcional_04', 'funcional_05', 'funcional_06',
+  'funcional_07', 'funcional_08', 'funcional_09', 'funcional_10', 'funcional_11', 'funcional_12',
+  'funcional_13', 'funcional_14',
+]);
+
+// Ejercicios que tienen video de técnica.
+const CON_VIDEO = new Set([
+  'pecho_01', 'pecho_02', 'pecho_03', 'pecho_05', 'pecho_07', 'pecho_09',
+  'pecho_10', 'espalda_01', 'espalda_02', 'espalda_03', 'espalda_04', 'espalda_05',
+  'espalda_06', 'espalda_07', 'espalda_08', 'espalda_09', 'espalda_10', 'espalda_11',
+  'espalda_12', 'hombros_01', 'hombros_03', 'hombros_05', 'hombros_06', 'hombros_08',
+  'hombros_10', 'biceps_03', 'biceps_04', 'biceps_05', 'triceps_01',
+  'triceps_02', 'triceps_03', 'triceps_04', 'triceps_06', 'triceps_07', 'triceps_08', 'triceps_09', 'piernas_03',
+  'piernas_05', 'piernas_06', 'piernas_07', 'piernas_08', 'piernas_10', 'piernas_14',
+  'piernas_15', 'piernas_16', 'piernas_17', 'core_04', 'core_11', 'core_12', 'core_18',
+  'gluteos_01', 'gluteos_02', 'gluteos_04', 'gluteos_06', 'cardio_06',
+  'calistenia_02', 'calistenia_11',
+]);
+
+// De recuerdo: los GIFs que se usaban antes, de hasaneyldrm/exercises-dataset
+// (GitHub, por jsDelivr). Solo se usan para los ejercicios sin GIF nuevo (remo
+// ergómetro, escalera y elíptica). Cada uno: [datasetId, mediaId].
 const CDN = 'https://cdn.jsdelivr.net/gh/hasaneyldrm/exercises-dataset@main';
 
-// GIFs propios para ejercicios que no están en el dataset (por ahora ninguno).
-const LOCAL_GIFS = {};
-
-const DATASET = {
+const DATASET_VIEJO = {
   // ── PECHO ──────────────────────────────────────────────────────────
   pecho_01: ['0025', 'EIeI8Vf'],  // barbell bench press
   pecho_02: ['0047', '3TZduzM'],  // barbell incline bench press
@@ -127,16 +188,28 @@ const DATASET = {
 
 const FALLBACK_IMG = 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?w=640&h=360&fit=crop&auto=format&q=80';
 
+const idDe = (exercise) => exercise?.exerciseId ?? exercise?.id;
+
+// GIF animado (tarjeta del ejercicio y detalle).
 export function getExerciseGif(exercise) {
-  const key = exercise.exerciseId ?? exercise.id;
-  if (LOCAL_GIFS[key]) return LOCAL_GIFS[key];
-  const e = DATASET[key];
+  const key = idDe(exercise);
+  if (CON_GIF.has(key)) return `${MEDIA}/gif/${key}.gif?v=${VERSION}`;
+  const e = DATASET_VIEJO[key];
   if (!e) return null;
   return `${CDN}/videos/${e[0]}-${e[1]}.gif`;
 }
 
+// Imagen fija y liviana (listas con muchos ejercicios).
 export function getExerciseImage(exercise) {
-  const e = DATASET[exercise.exerciseId] ?? DATASET[exercise.id];
+  const key = idDe(exercise);
+  if (CON_GIF.has(key)) return `${MEDIA}/img/${key}.jpg?v=${VERSION}`;
+  const e = DATASET_VIEJO[key];
   if (!e) return FALLBACK_IMG;
   return `${CDN}/images/${e[0]}-${e[1]}.jpg`;
+}
+
+// Video de técnica ("Ver Técnica"), o null si ese ejercicio no tiene.
+export function getExerciseVideo(exercise) {
+  const key = idDe(exercise);
+  return CON_VIDEO.has(key) ? `${MEDIA}/video/${key}.mp4?v=${VERSION_VIDEO}` : null;
 }

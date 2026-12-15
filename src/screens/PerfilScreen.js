@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -57,6 +57,7 @@ import useAccesoGym, { esSoloPodometro } from '../hooks/useAccesoGym';
 import TrofeosCard from '../components/ui/TrofeosCard';
 import { deleteField } from 'firebase/firestore';
 import { useStepContext } from '../context/StepContext';
+import { rachaVisible } from '../utils/rachaVisible';
 import { useGymEvents } from '../context/GymEventsContext';
 
 const DAY_ABBR = ['DOM', 'LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB'];
@@ -114,7 +115,7 @@ export default function PerfilScreen({ navigation }) {
   const { profile, loading } = useUserProfile();
   // Los que no son socios del gym no ven quién está en el gym (ver useAccesoGym).
   const soloPodometro = esSoloPodometro(useAccesoGym().estado);
-  const { steps: liveSteps } = useStepContext() ?? { steps: 0 };
+  const { steps: liveSteps, goal: goalPerfil = 10000 } = useStepContext() ?? { steps: 0 };
   const { isAtGym, showCumple, probarMeta } = useGymEvents();
   const [activeTab, setActiveTab]     = useState('peso');
   const [drawerOpen, setDrawerOpen]   = useState(false);
@@ -141,7 +142,8 @@ export default function PerfilScreen({ navigation }) {
   const xp          = profile?.xp         ?? 0;
   const xpRequired  = nivelJuego * 1000;
   const xpPercent   = xpRequired > 0 ? Math.min(Math.round((xp / xpRequired) * 100), 100) : 0;
-  const racha       = profile?.racha      ?? 0;
+  // Con el día de hoy contado apenas se llega a la meta (ver rachaVisible).
+  const { racha } = rachaVisible(profile, liveSteps >= goalPerfil);
 
   const edad  = calcEdad(profile?.fechaNacimiento);
 
@@ -212,27 +214,51 @@ export default function PerfilScreen({ navigation }) {
   // ── Swipe (mismo patrón que Home: RNGH sobre un shared value, sin tocar el ScrollView) ──
   const calTranslateX   = useSharedValue(0);
   const dayOffsetShared = useSharedValue(0);
-  useEffect(() => { dayOffsetShared.value = dayOffset; }, [dayOffset]);
+
+  // Dos toques rápidos y día nuevo recién dibujado al entrar: igual que en
+  // HomeScreen (doNavigate), ver la explicación ahí.
+  const saliendo = useSharedValue(false);
+  const dayOffsetRef = useRef(0);
+  useEffect(() => {
+    dayOffsetRef.current = dayOffset;
+    if (!saliendo.value) { dayOffsetShared.value = dayOffset; return; }
+    if (dayOffsetShared.value !== dayOffset) { setDayOffset(dayOffsetShared.value); return; }
+    calTranslateX.value = withSpring(0, { damping: 35, stiffness: 400 });
+    saliendo.value = false;
+  }, [dayOffset]);
+
+  const terminarSalida = useCallback((destino) => {
+    if (destino === dayOffsetRef.current) {
+      dayOffsetShared.value = destino;
+      calTranslateX.value = withSpring(0, { damping: 35, stiffness: 400 });
+      saliendo.value = false;
+      return;
+    }
+    setDayOffset(destino);
+  }, [calTranslateX, dayOffsetShared, saliendo]);
 
   const navigateCalDay = useCallback((dir) => {
     const cur  = dayOffsetShared.value;
     const next = Math.max(-6, Math.min(0, cur + dir));
     if (next === cur) {
-      calTranslateX.value = withSpring(0, { damping: 35, stiffness: 400 });
+      if (!saliendo.value) calTranslateX.value = withSpring(0, { damping: 35, stiffness: 400 });
       return;
     }
+    dayOffsetShared.value = next;
+    if (saliendo.value) return;
+    saliendo.value = true;
     const exitSide = dir < 0 ? 150 : -150;
-    calTranslateX.value = withTiming(exitSide, { duration: 150 }, () => {
+    calTranslateX.value = withTiming(exitSide, { duration: 150 }, (terminada) => {
       'worklet';
-      runOnJS(setDayOffset)(next);
-      calTranslateX.value = -exitSide;
-      calTranslateX.value = withSpring(0, { damping: 35, stiffness: 400 });
+      if (!terminada) return;
+      calTranslateX.value = -exitSide; // del otro lado, invisible
+      runOnJS(terminarSalida)(dayOffsetShared.value);
     });
-  }, [calTranslateX, dayOffsetShared]);
+  }, [calTranslateX, dayOffsetShared, saliendo, terminarSalida]);
 
   const calCardStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: calTranslateX.value }],
-    opacity: interpolate(Math.abs(calTranslateX.value), [0, 100], [1, 0.25], Extrapolation.CLAMP),
+    opacity: interpolate(Math.abs(calTranslateX.value), [0, 100, 145], [1, 0.25, 0], Extrapolation.CLAMP),
   }));
 
   const calPanGesture = useMemo(() => Gesture.Pan()

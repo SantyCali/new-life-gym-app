@@ -72,13 +72,17 @@ function xpDeMarcasViejas({ miles, hitos }, goal) {
 const cacheKey = (uid, fecha) => `pasos_acreditados_${uid}_${fecha}`;
 
 // Acredita los pasos de un día. Devuelve los puntos sumados en esta llamada.
-export async function acreditarPasosDelDia(uid, fecha, steps) {
+// `forzar`: sin mirar el caché del celular (lo usa StepContext cuando la meta
+// de hoy ya se cumplió pero el servidor todavía no contó el día de racha).
+export async function acreditarPasosDelDia(uid, fecha, steps, { forzar = false } = {}) {
   if (!uid || !fecha || !(steps > 0)) return 0;
 
-  try {
-    const cacheado = parseInt((await AsyncStorage.getItem(cacheKey(uid, fecha))) ?? '0', 10) || 0;
-    if (steps <= cacheado) return 0;
-  } catch {}
+  if (!forzar) {
+    try {
+      const cacheado = parseInt((await AsyncStorage.getItem(cacheKey(uid, fecha))) ?? '0', 10) || 0;
+      if (steps <= cacheado) return 0;
+    } catch {}
+  }
 
   const hoy = todayDateString();
   // Afuera de la transacción porque Firestore puede reintentarla; solo se usa

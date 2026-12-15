@@ -3,3 +3,6 @@ dist/
 .env
 .env.local
 .firebase/
+
+# GIFs y videos de ejercicios comprados por el gym: van al hosting, NUNCA a GitHub (el repo es público)
+public/ejercicios/

@@ -13,13 +13,29 @@
 // plano o desde dos celulares, y nunca da una visita dos veces. (No se usa
 // gymHistory porque partes de la app lo reescriben entero y borrarían la marca.)
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { collection, doc, getDoc, getDocs, query, runTransaction, serverTimestamp, setDoc, where, increment } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, runTransaction, serverTimestamp, setDoc, where, increment, Timestamp } from 'firebase/firestore';
 import { db } from '../firebase';
 import { XP_GYM_VISIT, applyXPGain } from './gamificationService';
 import { todayDateString, localDateString } from './stepService';
 import { getClientRoutine } from './routineService';
 
 const DIAS_ATRAS = 30;
+
+// Ingresos de un DNI desde una fecha ('YYYY-MM-DD', desde las 00:00). Antes se
+// leían TODOS sus ingresos y la fecha se filtraba acá: alguien que va seguido
+// tiene 90 y pico, y eran 90 y pico lecturas cada vez (con la app cerrada,
+// varias veces por hora). Con el índice dni + fechaHora (creado el 03/12/2026)
+// se leen solo los del período. Si el índice no está (o todavía se está
+// armando), se usa la consulta de antes: da lo mismo, solo que lee más.
+export async function ingresosDelDniDesde(dni, desde) {
+  const col = collection(db, 'ingresosActivos');
+  const [y, m, d] = desde.split('-').map(Number);
+  try {
+    return await getDocs(query(col, where('dni', '==', dni), where('fechaHora', '>=', Timestamp.fromDate(new Date(y, m - 1, d)))));
+  } catch {
+    return getDocs(query(col, where('dni', '==', dni)));
+  }
+}
 const VENTANA_MS = 90 * 60 * 1000;   // un ingreso dura como mucho 90 min en sala
 const MIN_ESTIMADOS = 75;            // sin salida marcada: sesión típica…
 
@@ -119,9 +135,9 @@ export async function acreditarVisitasGym(uid, gymDni) {
   limite.setDate(limite.getDate() - DIAS_ATRAS);
   const desde = localDateString(limite);
 
-  // Por DNI solo (sin orderBy: no hace falta índice; los ingresos de una
-  // persona son pocos) y la fecha se filtra acá.
-  const snap = await getDocs(query(collection(db, 'ingresosActivos'), where('dni', '==', dni)));
+  // Solo los del período (ver ingresosDelDniDesde). La fecha se vuelve a
+  // filtrar abajo por si vino la consulta de respaldo.
+  const snap = await ingresosDelDniDesde(dni, desde);
   const porDia = {};
   for (const d of snap.docs) {
     const f = d.data().fechaHora?.toDate?.();

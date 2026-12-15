@@ -28,14 +28,16 @@ import {
 } from './stepService';
 import { acreditarDias } from './stepRewardsService';
 import { cortarRachaSiSeRompio } from './gamificationService';
-import { actualizarMisTorneos } from './torneoService';
+import { actualizarMisTorneos, CLAVE_PROXIMO_CIERRE } from './torneoService';
 import { revisarAvisosDeTorneos } from './avisoTorneoService';
 import { checkGymPresenceInBackground } from './backgroundGymSync';
 import { programarAvisosDeCuota } from './avisoCuotaService';
 import { leerPrivado } from './perfilPrivadoService';
 import { doc, getDoc } from 'firebase/firestore';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { acreditarVisitasGym } from './visitasGymService';
 import { avisarSiEstaCerca } from './avisoMetaService';
+import { recuperarSesionEnSegundoPlano } from './respaldoSesion';
 
 export const BACKGROUND_STEPS_TASK = 'nlg-background-steps-sync';
 
@@ -75,7 +77,14 @@ export async function leerPasosDelCelular() {
 
 // Sube los pasos del celular y acredita sus puntos. Idempotente: se puede
 // llamar las veces que sea (ver stepRewardsService).
-export async function sincronizarPasosYPuntos(uid) {
+//
+// `enSegundoPlano`: con la app cerrada, las visitas al gym, los torneos y el
+// aviso de cuota se revisan como mucho una vez por hora (ver tocaRevisarTodo).
+// Antes corrían en cada pasada (en Android, hasta cada 5 min mientras la
+// persona caminaba) y releían sus ingresos y torneos: era lo que más lecturas
+// gastaba. Pasos, puntos por pasos y racha siguen en cada pasada. Con la app
+// abierta (StepContext) se revisa todo, siempre.
+export async function sincronizarPasosYPuntos(uid, { enSegundoPlano = false } = {}) {
   if (!uid) return;
   const pasos = await leerPasosDelCelular();
   await acreditarDias(uid, pasos);
@@ -85,20 +94,54 @@ export async function sincronizarPasosYPuntos(uid) {
     await clearPendingHistorySync();
   }
   await cortarRachaSiSeRompio(uid);
-  // Visitas al gym de los últimos 30 días que no se hayan acreditado (aunque
-  // la app haya estado cerrada mientras estaba en sala).
+  let pub = null;
   try {
-    const pub = await getDoc(doc(db, 'users', uid));
+    pub = await getDoc(doc(db, 'users', uid));
     // Aviso "estás muy cerca de tu meta" (80%), una vez por día.
     const hoy = todayDateString();
     await avisarSiEstaCerca(uid, hoy, pasos[hoy] ?? 0, pub.data()?.dailyStepGoal ?? 10000, pub.data()?.rol).catch(() => {});
-    const { gymDni } = await leerPrivado(uid, pub.exists() ? pub.data() : {});
+  } catch {}
+
+  if (enSegundoPlano && !(await tocaRevisarTodo())) return;
+  await AsyncStorage.setItem(CLAVE_REVISADO_EN, String(Date.now())).catch(() => {});
+
+  // Visitas al gym de los últimos 30 días que no se hayan acreditado (aunque
+  // la app haya estado cerrada mientras estaba en sala).
+  let gymDni = null;
+  let privadoLeido = false;
+  try {
+    if (!pub) pub = await getDoc(doc(db, 'users', uid));
+    ({ gymDni } = await leerPrivado(uid, pub.exists() ? pub.data() : {}));
+    privadoLeido = true;
     await acreditarVisitasGym(uid, gymDni);
   } catch {}
   // Foto de sus puntos en los torneos en curso (ver torneoService).
   await actualizarMisTorneos(uid).catch(() => {});
   // Avisos de torneos (te sumaron / terminó), también con la app cerrada.
   await revisarAvisosDeTorneos(uid).catch(() => {});
+  // Aviso de cuota: si renovó sin abrir la app, se corre a la fecha nueva.
+  // (Como antes: también sin DNI, que es lo que borra avisos viejos; no si
+  // no se pudo leer el perfil.)
+  if (enSegundoPlano && privadoLeido) await programarAvisosDeCuota(gymDni).catch(() => {});
+}
+
+const CLAVE_REVISADO_EN = 'nlg_fondo_revisado_en';
+const REVISAR_CADA_MS = 60 * 60 * 1000;
+const ANTES_DEL_CIERRE_MS = 3 * 60 * 60 * 1000;
+
+// ¿Toca revisar visitas y torneos en esta pasada en segundo plano? Una vez por
+// hora; y en las últimas 3 horas de un torneo en curso, en cada pasada, para
+// que la tabla final quede con todo lo que hizo (al cerrar no se actualiza más).
+async function tocaRevisarTodo() {
+  try {
+    const ahora = Date.now();
+    const ultimo = Number(await AsyncStorage.getItem(CLAVE_REVISADO_EN)) || 0;
+    if (ahora - ultimo >= REVISAR_CADA_MS) return true;
+    const fin = Number(await AsyncStorage.getItem(CLAVE_PROXIMO_CIERRE)) || 0;
+    return fin > ahora && fin - ahora <= ANTES_DEL_CIERRE_MS;
+  } catch {
+    return true;
+  }
 }
 
 // La sesión de Firebase Auth se restaura de forma asíncrona desde AsyncStorage
@@ -121,26 +164,45 @@ function waitForAuthUser(timeoutMs = 5000) {
   });
 }
 
+// Usuario para la tarea en segundo plano. Si Firebase borró la sesión al
+// arrancar (pasa seguido en Android: ver respaldoSesion), se recupera con la
+// copia. Antes acá se cortaba todo y los pasos se subían (los sube el servicio
+// nativo) pero nunca se acreditaban: ni puntos ni racha.
+async function usuarioParaSegundoPlano() {
+  const user = await waitForAuthUser();
+  if (user?.uid) return user;
+  return recuperarSesionEnSegundoPlano(auth);
+}
+
 // defineTask debe correr en el scope global (no dentro de un componente) para
 // que el sistema operativo pueda invocar la tarea aunque la app esté cerrada.
 // Lo mismo que la tarea de segundo plano, para llamarlo desde otros lados
 // (servicio de pasos de Android, aviso de Salud en iPhone).
 let enCurso = null;
+// Tope para una pasada: si algo queda colgado (una transacción sin red, por
+// ejemplo), enCurso no se liberaba nunca y ese proceso no volvía a acreditar.
+const TOPE_PASADA_MS = 3 * 60 * 1000;
 export function sincronizarEnSegundoPlano() {
   // Si ya hay una corriendo (tarea + aviso juntos), no se larga otra.
-  if (!enCurso) enCurso = sincronizarAhora().finally(() => { enCurso = null; });
+  if (!enCurso) {
+    let tope;
+    enCurso = Promise.race([
+      sincronizarAhora(),
+      new Promise((resolve) => { tope = setTimeout(resolve, TOPE_PASADA_MS); }),
+    ]).finally(() => { clearTimeout(tope); enCurso = null; });
+  }
   return enCurso;
 }
 
 async function sincronizarAhora() {
-  const user = await waitForAuthUser();
+  const user = await usuarioParaSegundoPlano();
   if (!user?.uid) return;
-  await sincronizarPasosYPuntos(user.uid);
+  await sincronizarPasosYPuntos(user.uid, { enSegundoPlano: true });
 }
 
 TaskManager.defineTask(BACKGROUND_STEPS_TASK, async () => {
   try {
-    const user = await waitForAuthUser();
+    const user = await usuarioParaSegundoPlano();
     if (!user?.uid) return BackgroundTask.BackgroundTaskResult.Success;
 
     // Presencia en el gym (entrada/salida + XP + minutos): solo Android, que
@@ -149,14 +211,8 @@ TaskManager.defineTask(BACKGROUND_STEPS_TASK, async () => {
       await checkGymPresenceInBackground(user.uid);
     }
 
-    await sincronizarPasosYPuntos(user.uid);
-
-    // Aviso de cuota: si renovó sin abrir la app, se corre a la fecha nueva.
-    try {
-      const pub = await getDoc(doc(db, 'users', user.uid));
-      const { gymDni } = await leerPrivado(user.uid, pub.exists() ? pub.data() : {});
-      await programarAvisosDeCuota(gymDni);
-    } catch {}
+    // (El aviso de cuota ahora va adentro, con el resto de lo de cada hora.)
+    await sincronizarPasosYPuntos(user.uid, { enSegundoPlano: true });
     return BackgroundTask.BackgroundTaskResult.Success;
   } catch {
     return BackgroundTask.BackgroundTaskResult.Failed;

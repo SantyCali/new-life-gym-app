@@ -134,6 +134,18 @@ export default function ClienteDetailScreen({ route, navigation }) {
           </View>
         )}
 
+        {/* Ver la rutina como la ve el alumno (con videos y GIF), sin editar */}
+        {routine && (
+          <TouchableOpacity
+            style={styles.progressBtn}
+            activeOpacity={0.85}
+            onPress={() => navigation.navigate('VerRutina', { cliente })}
+          >
+            <Ionicons name="eye-outline" size={20} color={colors.primary} style={{ marginRight: 8 }} />
+            <Text style={styles.progressBtnText}>Ver rutina</Text>
+          </TouchableOpacity>
+        )}
+
         {/* Progress button */}
         <TouchableOpacity
           style={styles.progressBtn}

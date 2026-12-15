@@ -23,6 +23,7 @@ import { useStepContext } from './StepContext';
 import { metaYaFestejada, marcarMetaFestejada } from '../services/metaFestejoService';
 import { todayDateString } from '../services/stepService';
 import { usePantallaCargaVisible } from '../utils/pantallaCarga';
+import { precargarSonidoGym } from '../utils/playSound';
 import { programarSaludoDeCumple, tocaFestejo, marcarFestejoVisto } from '../services/cumpleService';
 import { LOGROS_DEF } from '../constants/logros';
 import { migrarYRepararLogros, revisarLogros } from '../services/logrosService';
@@ -107,10 +108,13 @@ export function GymEventsProvider({ children }) {
   const cargaVisible = usePantallaCargaVisible();
   useEffect(() => {
     if (aviso || cola.length === 0 || cargaVisible) return;
+    // Los que pidió la persona tocando (p. ej. la barra "En el gym") salen al
+    // toque: con la espera, sumada a armar el cartel y el sonido, tardaba
+    // varios segundos en el celular.
     const t = setTimeout(() => {
       setAviso(cola[0]);
       setCola(cola.slice(1));
-    }, ESPERA_ENTRE_AVISOS);
+    }, cola[0].alToque ? 0 : ESPERA_ENTRE_AVISOS);
     return () => clearTimeout(t);
   }, [aviso, cola, cargaVisible]);
 
@@ -258,6 +262,9 @@ export function GymEventsProvider({ children }) {
   useEffect(() => {
     if (user?.uid) flushPendingGymReward(user.uid);
   }, [user?.uid]);
+
+  // Sonido del gym listo de antemano, para que suene sin demora.
+  useEffect(() => { if (isAtGym) precargarSonidoGym(); }, [isAtGym]);
 
   // Gym check-in / check-out
   useEffect(() => {
@@ -492,7 +499,7 @@ export function GymEventsProvider({ children }) {
       metaYaFestejada: pruebaMeta != null ? pruebaMeta === 'hecha' : metaFestejadaHoy === true,
       pruebaMetaActiva: pruebaMeta != null,
       probarMeta,
-      showGymCelebration: () => encolarAviso({ tipo: 'gym', clave: `gym-${Date.now()}` }),
+      showGymCelebration: () => encolarAviso({ tipo: 'gym', clave: `gym-${Date.now()}`, alToque: true }),
       showLogroModal: (logro) => encolarAviso({ tipo: 'logro', clave: `logro-prueba-${Date.now()}`, logro }),
       // Botón de tester del Perfil: el festejo de cumpleaños sin esperar al día.
       showCumple: () => encolarAviso({ tipo: 'cumple', clave: 'cumple' }),

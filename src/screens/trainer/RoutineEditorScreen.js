@@ -17,7 +17,7 @@ import Animated, {
 import { useTheme } from '../../context/ThemeContext';
 import useAuth from '../../hooks/useAuth';
 import { typography, spacing, radius } from '../../theme';
-import { MUSCLE_GROUPS, EXERCISES_BY_GROUP, EXERCISES } from '../../constants/exercises';
+import { MUSCLE_GROUPS, EXERCISES_BY_GROUP, EXERCISES, grupoEsNuevo } from '../../constants/exercises';
 import { saveRoutine, makeDay, makeExerciseSlot } from '../../services/routineService';
 import { avisarRutinaDelAlumno } from '../../services/avisosService';
 import { guardarPlantilla } from '../../services/plantillasService';
@@ -920,6 +920,10 @@ function ExercisePickerModal({ visible, onDismiss, onSelect, colors }) {
                         <Text style={[pmSt.chipText, { color: active ? colors.primary : colors.textSecondary }]}>
                           {g.label}
                         </Text>
+                        {/* Cartelito "¡Nuevo!" de los grupos recién agregados (se va solo) */}
+                        {grupoEsNuevo(g.id) && (
+                          <View style={pmSt.nuevo}><Text style={pmSt.nuevoTexto}>¡NUEVO!</Text></View>
+                        )}
                       </TouchableOpacity>
                     );
                   })}
@@ -1041,6 +1045,11 @@ const pmSt = StyleSheet.create({
     borderRadius: 20, borderWidth: 1.5,
   },
   chipText: { fontSize: 11, fontWeight: '700' },
+  nuevo: {
+    marginLeft: 3, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 6,
+    backgroundColor: '#e0409a',
+  },
+  nuevoTexto: { color: '#fff', fontSize: 8, fontWeight: '900', letterSpacing: 0.3 },
   exRow: {
     flexDirection: 'row', alignItems: 'center',
     paddingVertical: 10, borderBottomWidth: 1, gap: 10,

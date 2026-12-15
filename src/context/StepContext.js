@@ -162,6 +162,30 @@ export function StepProvider({ children }) {
     return () => sub.remove();
   }, [steps, stepsDate, goal, user?.uid, acreditarHoy]);
 
+  // La meta de hoy ya se cumplió pero el servidor todavía no contó el día de
+  // racha (lastActiveDate no es hoy). Pasaba con los pasos del reloj, que llegan
+  // de golpe: se veía el festejo y la racha en 0. Si la acreditación de arriba
+  // falló o quedó colgada, no se volvía a intentar hasta que cambiaran los
+  // pasos. Acá se reintenta cada 20 s, sin mirar el caché, hasta 5 veces por
+  // día en esta sesión (cada intento son 2 lecturas).
+  const metaHoySinContar = !!user?.uid && available && !loading && !!profile
+    && stepsDate === todayDateString() && steps >= goal && profile.lastActiveDate !== stepsDate;
+  const pasosHoyRef = useRef({ steps, stepsDate });
+  pasosHoyRef.current = { steps, stepsDate };
+  const reintentosRachaRef = useRef({ fecha: null, n: 0 });
+  useEffect(() => {
+    if (!metaHoySinContar) return;
+    const id = setInterval(() => {
+      const { steps: s, stepsDate: fecha } = pasosHoyRef.current;
+      const r = reintentosRachaRef.current;
+      if (r.fecha !== fecha) { r.fecha = fecha; r.n = 0; }
+      if (r.n >= 5) { clearInterval(id); return; }
+      r.n++;
+      acreditarPasosDelDia(user.uid, fecha, s, { forzar: true }).catch(() => {});
+    }, 20000);
+    return () => clearInterval(id);
+  }, [metaHoySinContar, user?.uid]);
+
   // Racha: la suma stepRewardsService cuando un día llega a la meta, y la corta
   // sincronizarPasosYPuntos (arriba) DESPUÉS de acreditar los días anteriores.
   // Cortarla antes, apenas carga el perfil, la ponía en 0 cuando ayer sí se

@@ -15,6 +15,7 @@ import MisClientesScreen from '../screens/trainer/MisClientesScreen';
 import ClienteDetailScreen from '../screens/trainer/ClienteDetailScreen';
 import PlantillasScreen from '../screens/PlantillasScreen';
 import RoutineEditorScreen from '../screens/trainer/RoutineEditorScreen';
+import RutinaScreen from '../screens/RutinaScreen';
 import ClientProgressScreen from '../screens/trainer/ClientProgressScreen';
 import MisionesScreen from '../screens/trainer/MisionesScreen';
 import GymScreen from '../screens/GymScreen';
@@ -140,6 +141,12 @@ export default function AppNavigator() {
               name="RoutineEditor"
               component={RoutineEditorScreen}
               options={{ animation: 'slide_from_right' }}
+            />
+            {/* "Ver rutina" del entrenador: Mi Rutina del alumno, solo para ver */}
+            <Stack.Screen
+              name="VerRutina"
+              component={RutinaScreen}
+              options={{ animation: 'slide_from_right', contentStyle: { backgroundColor: colors.background }, cardStyle: { backgroundColor: colors.background } }}
             />
             <Stack.Screen
               name="ClientProgress"
